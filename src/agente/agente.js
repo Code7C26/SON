@@ -48,6 +48,52 @@ function leerArgumentos() {
     return argumentos;
 }
 const ARGS = leerArgumentos();
+
+// --- Instalador que arma el panel: es el mismo programa con la conexión pegada al final del archivo
+// (código de un solo uso, dirección del servidor y, si la escribieron, la carpeta de clientes).
+// Con doble clic se instala en el servidor sin que nadie tenga que escribir comandos.
+const MARCA_INSTALADOR = Buffer.from('SON-INSTALADOR-1');
+
+function leerInstaladorIncrustado(ruta) {
+    if (!ruta) return null;
+    let descriptor;
+    try {
+        descriptor = fs.openSync(ruta, 'r');
+        const tamano = fs.fstatSync(descriptor).size;
+        const cola = MARCA_INSTALADOR.length + 4;
+        if (tamano <= cola) return null;
+        const final = Buffer.alloc(cola);
+        fs.readSync(descriptor, final, 0, cola, tamano - cola);
+        if (!final.subarray(4).equals(MARCA_INSTALADOR)) return null;
+        const largo = final.readUInt32LE(0);
+        if (largo <= 0 || largo > 8192 || largo > tamano - cola) return null;
+        const texto = Buffer.alloc(largo);
+        fs.readSync(descriptor, texto, 0, largo, tamano - cola - largo);
+        const datos = JSON.parse(texto.toString('utf8'));
+        if (typeof datos.codigo !== 'string' || typeof datos.url !== 'string') return null;
+        return {
+            codigo: datos.codigo,
+            url: datos.url,
+            carpeta: typeof datos.carpeta === 'string' ? datos.carpeta.trim() : '',
+            tamanoPrograma: tamano - cola - largo,
+        };
+    } catch (_) {
+        return null;
+    } finally {
+        if (descriptor !== undefined) fs.closeSync(descriptor);
+    }
+}
+
+const INSTALADOR = leerInstaladorIncrustado(empaquetado() ? process.execPath : process.env.SON_AGENTE_INSTALADOR);
+// Abierto con doble clic (sin opciones): se instala como servidor con lo que trae adentro.
+// (--config y --puerto no cuentan: solo cambian dónde guarda las cosas.)
+const soloOpcionesDeLugar = process.argv.slice(2).every((texto) => !texto.startsWith('--') || /^--(config|puerto)=/.test(texto));
+if (INSTALADOR && soloOpcionesDeLugar) {
+    ARGS['instalar-servidor'] = true;
+    ARGS.codigo = `${INSTALADOR.codigo}@${INSTALADOR.url}`;
+    if (INSTALADOR.carpeta) ARGS.carpeta = INSTALADOR.carpeta;
+}
+
 const PUERTO_UNICO = Number(ARGS.puerto) || Number(process.env.SON_AGENTE_PUERTO) || 47635;
 
 // --- Modo servidor: instalado en una máquina que queda prendida (por ejemplo el servidor de archivos).
@@ -269,6 +315,7 @@ async function configurar() {
             token = await vincular(conexion.url, conexion.codigo);
         } catch (error) {
             console.log(`   ${error.message}\n`);
+            if (INSTALADOR) await terminarConMensaje('No se pudo vincular el agente. Descargá un instalador nuevo desde el panel (Informes > Conectar agente): cada uno sirve una sola vez.');
             if (!interactivo || ARGS.codigo) await terminarConMensaje('No se pudo vincular el agente.');
             conexion = null;
         }
@@ -726,6 +773,27 @@ async function pedirAdministrador() {
     process.exit(0);
 }
 
+// Copia el programa sin la conexión del instalador: el código ya se usó y la copia instalada
+// tiene que ser idéntica a la del servidor para que la actualización automática la reconozca.
+function copiarPrograma(destino) {
+    if (!INSTALADOR || !empaquetado()) return fs.copyFileSync(process.execPath, destino);
+    const origen = fs.openSync(process.execPath, 'r');
+    const salida = fs.openSync(destino, 'w');
+    try {
+        const bloque = Buffer.alloc(4 * 1024 * 1024);
+        let leido = 0;
+        while (leido < INSTALADOR.tamanoPrograma) {
+            const cantidad = fs.readSync(origen, bloque, 0, Math.min(bloque.length, INSTALADOR.tamanoPrograma - leido), leido);
+            if (cantidad <= 0) throw new Error('el instalador está incompleto');
+            fs.writeSync(salida, bloque, 0, cantidad);
+            leido += cantidad;
+        }
+    } finally {
+        fs.closeSync(origen);
+        fs.closeSync(salida);
+    }
+}
+
 async function comandoInstalarServidor() {
     if (!empaquetado() || process.platform !== 'win32') {
         await terminarConMensaje('La instalación como servidor funciona solo con SON-Agente.exe en Windows.');
@@ -745,7 +813,7 @@ async function comandoInstalarServidor() {
     // 2) Se copia el programa a Program Files (ahí solo escriben los administradores).
     try {
         fs.mkdirSync(DIR_PROGRAMA, { recursive: true });
-        if (path.resolve(process.execPath).toLowerCase() !== path.resolve(destino).toLowerCase()) fs.copyFileSync(process.execPath, destino);
+        if (path.resolve(process.execPath).toLowerCase() !== path.resolve(destino).toLowerCase()) copiarPrograma(destino);
     } catch (error) {
         await terminarConMensaje(`No se pudo copiar el programa a ${DIR_PROGRAMA}: ${error.message}`);
     }
@@ -758,7 +826,10 @@ async function comandoInstalarServidor() {
 
     // 4) La configuración guarda la clave de conexión: queda legible solo para el sistema y los administradores.
     if (!MODO_PRUEBA_TAREA) {
-        spawnSync('icacls', [carpetaConfig(), '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '/T'], { stdio: 'ignore' });
+        // Solo a la carpeta (sin /T): con (OI)(CI) aplicado a un archivo, icacls lo deja sin ningún
+        // permiso y ni el sistema puede leer la configuración. Los archivos heredan de la carpeta.
+        spawnSync('icacls', [carpetaConfig(), '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F'], { stdio: 'ignore' });
+        spawnSync('icacls', [path.join(carpetaConfig(), '*'), '/reset'], { stdio: 'ignore' });
     }
 
     if (await agenteCorriendo()) {

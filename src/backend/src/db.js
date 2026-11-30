@@ -45,6 +45,11 @@ async function prepararEsquema() {
             creado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
             visto_en TIMESTAMPTZ
         );
+        -- Códigos de los instaladores que arma el panel: duran días y tienen que sobrevivir a un reinicio.
+        CREATE TABLE IF NOT EXISTS agentes_codigos (
+            hash TEXT PRIMARY KEY,
+            vence TIMESTAMPTZ NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS solicitudes_contacto (
             id SERIAL PRIMARY KEY,
             nombre TEXT NOT NULL,

@@ -1056,11 +1056,21 @@ app.post('/api/agente/vincular', limitarVinculacion, async (req, res) => {
     if (!MODO_AGENTE) return res.status(404).json({ error: 'El modo agente no está activado en este servidor' });
     const hash = hashHex(normalizarCodigo(req.body.codigo));
     const vence = codigosVinculacion.get(hash);
-    if (!vence || vence < Date.now()) {
+    let valido = Boolean(vence && vence >= Date.now());
+    codigosVinculacion.delete(hash); // de un solo uso
+    if (!valido) {
+        // Código de un instalador: se borra al canjearlo, así sirve una sola vez.
+        try {
+            const usado = await pool.query('DELETE FROM agentes_codigos WHERE hash = $1 RETURNING vence', [hash]);
+            valido = usado.rows.length > 0 && new Date(usado.rows[0].vence).getTime() >= Date.now();
+        } catch (error) {
+            console.error(error);
+        }
+    }
+    if (!valido) {
         registrarFalloVinculacion(req);
         return res.status(400).json({ error: 'El código no es válido o ya venció. Generá uno nuevo desde el panel.' });
     }
-    codigosVinculacion.delete(hash); // de un solo uso
     try {
         const nombre = String(req.body.nombre || '').trim().slice(0, 80) || 'Agente';
         const clave = crypto.randomBytes(32).toString('hex');
@@ -1105,6 +1115,53 @@ app.get('/api/agentes', usuarioDelPanel, async (req, res) => {
         console.error(error);
         res.status(500).json({ error: 'No se pudo leer la lista de agentes' });
     }
+});
+
+// Instalador listo para el servidor de archivos: el programa con la conexión pegada al final
+// (código de un solo uso que dura unos días, dirección de este servidor y carpeta de clientes).
+// Con doble clic se instala como servidor: Windows pide la clave de administrador y listo.
+const INSTALADOR_VALIDO_MS = 7 * 24 * 60 * 60 * 1000;
+const MARCA_INSTALADOR = Buffer.from('SON-INSTALADOR-1');
+const NOMBRE_INSTALADOR_SERVIDOR = 'SON-Agente-Instalador.exe';
+
+// La misma dirección con la que el panel llegó a este servidor (detrás de Caddy, el host original).
+function direccionPublica(req) {
+    const host = req.get('host');
+    if (!host) return String(process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
+    const protocolo = String(req.headers['x-forwarded-proto'] || req.protocol).split(',')[0].trim();
+    return `${protocolo === 'https' ? 'https' : 'http'}://${host}`;
+}
+
+app.get('/api/agentes/instalador', usuarioDelPanel, async (req, res) => {
+    if (!MODO_AGENTE) return res.status(409).json({ error: 'Este servidor entrega los informes directamente en la carpeta de clientes: no necesita agente.' });
+    const ruta = path.join(RUTA_DESCARGAS, NOMBRE_INSTALADOR);
+    if (!fs.existsSync(ruta)) return res.status(404).json({ error: 'El programa del agente todavía no está cargado en este servidor.' });
+    const carpeta = String(req.query.carpeta || '').trim().slice(0, 400);
+    const codigo = generarCodigoVinculacion();
+    try {
+        await pool.query('DELETE FROM agentes_codigos WHERE vence < now()');
+        await pool.query('INSERT INTO agentes_codigos (hash, vence) VALUES ($1, $2)', [
+            hashHex(normalizarCodigo(codigo)), new Date(Date.now() + INSTALADOR_VALIDO_MS),
+        ]);
+    } catch (error) {
+        console.error(error);
+        return res.status(500).json({ error: 'No se pudo preparar el instalador' });
+    }
+    const datos = Buffer.from(JSON.stringify({ codigo, url: direccionPublica(req), carpeta }), 'utf8');
+    const largo = Buffer.alloc(4);
+    largo.writeUInt32LE(datos.length, 0);
+    const cola = Buffer.concat([datos, largo, MARCA_INSTALADOR]);
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${NOMBRE_INSTALADOR_SERVIDOR}"`);
+    res.setHeader('Content-Length', String(fs.statSync(ruta).size + cola.length));
+    res.setHeader('Cache-Control', 'no-store');
+    const lectura = fs.createReadStream(ruta);
+    lectura.on('error', (error) => {
+        console.error(error);
+        res.destroy(error);
+    });
+    lectura.on('end', () => res.end(cola));
+    lectura.pipe(res, { end: false });
 });
 
 app.get('/api/agentes/descargar', usuarioDelPanel, (req, res) => {
