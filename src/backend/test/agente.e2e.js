@@ -269,6 +269,55 @@ async function probarInstalacionServidor() {
         desinst.status === 0 && consultaTarea().status !== 0 && procesosDe(instalado).length === 0 && !fs.existsSync(dirConfig) && !fs.existsSync(dirProg));
 }
 
+// Instalador que arma el panel: doble clic (sin opciones) y queda instalado como servidor.
+async function probarInstaladorDelPanel() {
+    const { t, tl, informe } = ctx;
+    const base = path.join(RAIZ, 'servidor-instalador');
+    const dirProg = path.join(base, 'Program Files', 'SON-Agente');
+    const dirConfig = path.join(base, 'ProgramData', 'SON-Agente');
+    const instalado = path.join(dirProg, 'SON-Agente.exe');
+    const descargado = path.join(base, 'Descargas', 'SON-Agente-Instalador.exe');
+    fs.mkdirSync(dirProg, { recursive: true });
+    fs.mkdirSync(path.dirname(descargado), { recursive: true });
+    const original = fs.readFileSync(PROGRAMA_AGENTE);
+    fs.writeFileSync(path.join(RAIZ, 'descargas', 'SON-Agente.exe'), original);
+    fs.writeFileSync(path.join(dirProg, '.env'), ['AGENTE_CADA_MS=1000', 'AGENTE_CATALOGO_CADA_MS=1500', 'AGENTE_PEDIDOS_CADA_MS=500'].join('\n'));
+
+    const sinSesion = await api('GET', `/api/agentes/instalador?carpeta=${encodeURIComponent(CLIENTES)}`, null);
+    paso('Sin sesión del panel no se puede bajar el instalador', sinSesion.status === 401 || sinSesion.status === 403, `status ${sinSesion.status}`);
+    const bajada = await api('GET', `/api/agentes/instalador?carpeta=${encodeURIComponent(CLIENTES)}`, t);
+    const contenido = Buffer.isBuffer(bajada.datos) ? bajada.datos : Buffer.alloc(0);
+    paso('El panel arma el instalador (programa + conexión al final)',
+        bajada.status === 200 && contenido.length > original.length && contenido.subarray(0, original.length).equals(original) && contenido.subarray(-16).toString() === 'SON-INSTALADOR-1',
+        `status ${bajada.status}, ${contenido.length} bytes`);
+    fs.writeFileSync(descargado, contenido);
+
+    const entorno = { ...entornoBase, SON_AGENTE_DIR_PROGRAMA: dirProg, SON_AGENTE_TAREA: TAREA_PRUEBA, SON_AGENTE_PRUEBA_TAREA: '1' };
+    delete entorno.SON_AGENTE_PRIMER_PLANO;
+    const antes = new Set((await pool.query('SELECT id FROM agentes')).rows.map((f) => f.id));
+    // "Doble clic": sin opciones (solo dónde guarda la configuración y el puerto de prueba).
+    const inst = spawnSync(descargado, [`--config=${dirConfig}`, '--puerto=47996'], { env: entorno, encoding: 'utf8', timeout: 90000 });
+    for (const fila of (await pool.query('SELECT id FROM agentes')).rows) if (!antes.has(fila.id)) ctx.limpiar.agentes.push(fila.id);
+    paso('Doble clic en el instalador lo instala como servidor', inst.status === 0, `salida ${inst.status}: ${(inst.stdout || inst.stderr || '').trim().split('\n').slice(-6).join(' | ')}`);
+    paso('La copia instalada es el programa limpio (sin el código)', fs.existsSync(instalado) && huellaDe(fs.readFileSync(instalado)) === huellaDe(original));
+    const config = fs.existsSync(path.join(dirConfig, 'config.json')) ? JSON.parse(fs.readFileSync(path.join(dirConfig, 'config.json'), 'utf8')) : {};
+    paso('Quedó con la carpeta que se escribió en el panel', config.carpeta === CLIENTES, config.carpeta);
+
+    const informeC = { ...informe, ordenId: null, cliente: 'Noveno Cliente SA', fin: '2026-10-20T10:00:00.000Z' };
+    await api('POST', '/api/generar-informe', tl.datos.token, informeC);
+    paso('El agente instalado así entrega informes', await esperarHasta(async () => pdfsEn(path.join(CLIENTES, 'Noveno Cliente SA')).length === 1));
+
+    // El mismo instalador no sirve dos veces (el código es de un solo uso).
+    const desinst = spawnSync(instalado, ['--desinstalar', `--config=${dirConfig}`, '--puerto=47996'], { env: entorno, encoding: 'utf8', timeout: 90000 });
+    await esperarHasta(async () => !fs.existsSync(dirProg), 20);
+    paso('Se desinstala bien', desinst.status === 0 && consultaTarea().status !== 0);
+    fs.mkdirSync(dirProg, { recursive: true });
+    const otraVez = spawnSync(descargado, [`--config=${dirConfig}`, '--puerto=47996'], { env: entorno, encoding: 'utf8', timeout: 90000 });
+    paso('El mismo instalador no sirve dos veces', otraVez.status !== 0 && /instalador nuevo/.test(`${otraVez.stdout}${otraVez.stderr}`), `salida ${otraVez.status}`);
+    spawnSync(path.join(dirProg, 'SON-Agente.exe'), ['--desinstalar', `--config=${dirConfig}`, '--puerto=47996'], { env: entorno, timeout: 60000 });
+    spawnSync('schtasks', ['/Delete', '/TN', TAREA_PRUEBA, '/F']);
+}
+
 (async () => {
     let servidor = null;
     let agente = null;
@@ -465,6 +514,7 @@ async function probarInstalacionServidor() {
         // 9) El programa instalado (solo se prueba con el .exe real: PROGRAMA_AGENTE=ruta\SON-Agente.exe)
         if (PROGRAMA_AGENTE) await probarProgramaInstalado();
         if (PROGRAMA_AGENTE) await probarInstalacionServidor();
+        if (PROGRAMA_AGENTE) await probarInstaladorDelPanel();
     } catch (error) {
         paso('Error inesperado', false, error.message);
     } finally {
@@ -472,6 +522,7 @@ async function probarInstalacionServidor() {
         if (PROGRAMA_AGENTE) {
             matarProcesosDe(path.join(RAIZ, 'programa', 'SON-Agente.exe'));
             matarProcesosDe(path.join(RAIZ, 'servidor', 'Program Files', 'SON-Agente', 'SON-Agente.exe'));
+            matarProcesosDe(path.join(RAIZ, 'servidor-instalador', 'Program Files', 'SON-Agente', 'SON-Agente.exe'));
             spawnSync('schtasks', ['/Delete', '/TN', TAREA_PRUEBA, '/F'], { stdio: 'ignore' }); // por si el test falló a mitad
         }
         if (servidor) servidor.kill();
@@ -479,6 +530,8 @@ async function probarInstalacionServidor() {
         try {
             if (limpiar.agentes.length) await pool.query('DELETE FROM agentes WHERE id = ANY($1)', [limpiar.agentes]);
             if (limpiar.orden) await pool.query('DELETE FROM ordenes WHERE id = $1', [limpiar.orden]);
+            // Los informes sin orden crean órdenes propias del técnico de prueba.
+            await pool.query("DELETE FROM ordenes WHERE tecnico_id IN (SELECT id FROM tecnicos WHERE email LIKE '%@son.test')");
             if (limpiar.tecnico) await pool.query('DELETE FROM tecnicos WHERE id = $1', [limpiar.tecnico]);
             if (limpiar.empresaNueva && limpiar.empresa) await pool.query('DELETE FROM empresas WHERE id = $1', [limpiar.empresa]);
             await pool.query("DELETE FROM tecnicos WHERE email LIKE '%@son.test'");

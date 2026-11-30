@@ -2511,6 +2511,8 @@ class _PantallaAdministradoresState extends State<PantallaAdministradores> {
 }
 
 // --- 5. INFORMES (DINÁMICO DESDE DISCO K) ---
+const bool _mostrarConectarAgente = false;
+
 class PantallaInformes extends StatefulWidget {
   const PantallaInformes({super.key});
 
@@ -2715,7 +2717,9 @@ class _PantallaInformesState extends State<PantallaInformes> {
               const EncabezadoPantalla(eyebrow: 'Operación', normal: 'Informes de', destacado: 'clientes'),
               Row(
                 children: [
-                  if (_modoAgente)
+                  // El agente lo instala sistemas en el servidor con un instalador que se arma aparte:
+                  // el botón queda oculto para los usuarios del panel.
+                  if (_modoAgente && _mostrarConectarAgente)
                     OutlinedButton.icon(
                       onPressed: () => showDialog(context: context, builder: (_) => const _DialogoAgente()),
                       icon: Icon(Icons.computer, color: sonTexto),
@@ -2855,6 +2859,16 @@ class _DialogoAgenteState extends State<_DialogoAgente> {
     super.dispose();
   }
 
+  /// Instalador con la conexión adentro: doble clic en el servidor de archivos y queda instalado.
+  void _descargarInstalador() {
+    final carpeta = _carpeta.text.trim();
+    final consulta = Uri(queryParameters: {
+      'token': SesionAdmin.token ?? '',
+      if (carpeta.isNotEmpty) 'carpeta': carpeta,
+    }).query;
+    abrirInforme('$apiBaseUrl/api/agentes/instalador?$consulta');
+  }
+
   /// Instalación como servicio en el servidor de archivos: arranca con la máquina y no hay que
   /// volver a descargar nada (el agente se actualiza solo desde este servidor).
   String get _comandoServidor {
@@ -2979,31 +2993,32 @@ class _DialogoAgenteState extends State<_DialogoAgente> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Tx(
-                      'El agente es un programa que conecta el disco K (la carpeta de clientes) con este servidor. '
-                      'Se instala UNA sola vez en la máquina que tiene el disco y queda prendido siempre: '
-                      'arranca solo con Windows (aunque nadie inicie sesión) y se actualiza solo. '
-                      'Desde ese momento nadie más tiene que descargar nada para usar el panel.',
-                      style: TextStyle(color: sonTextoSuave),
+                    _paso('1', 'Descargá el instalador.'),
+                    _paso('2', 'Abrilo con doble clic en el servidor del disco K.'),
+                    _paso('3', 'Windows pide la clave de administrador. Listo para siempre.'),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _carpeta,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        labelText: tr('Carpeta de clientes en el servidor (opcional)'),
+                        hintText: tr(r'Ej: D:\HIGIENE Y SEGURIDAD\00. CLIENTES'),
+                      ),
                     ),
                     const SizedBox(height: 16),
-                    _paso('1', 'En el servidor de archivos (la máquina del disco K), descargá el programa.'),
-                    _paso('2', 'Tocá "Generar código", escribí la carpeta de clientes tal como se ve EN ESE servidor y copiá el comando.'),
-                    _paso('3', 'Abrí una consola "como administrador" en la carpeta donde quedó el programa, pegá el comando y Enter. Listo para siempre.'),
-                    const SizedBox(height: 12),
                     Wrap(
                       spacing: 12,
                       runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         ElevatedButton.icon(
-                          onPressed: _descargaDisponible ? () => abrirInforme('$apiBaseUrl/api/agentes/descargar?token=${SesionAdmin.token}') : null,
+                          onPressed: _descargaDisponible ? _descargarInstalador : null,
                           icon: const Icon(Icons.download),
-                          label: Tx(_descargaDisponible ? 'Descargar agente' : 'Programa no disponible en este servidor'),
+                          label: Tx(_descargaDisponible ? 'Descargar instalador' : 'Programa no disponible en este servidor'),
                         ),
-                        OutlinedButton.icon(
+                        TextButton(
                           onPressed: _generarCodigo,
-                          icon: Icon(Icons.vpn_key, color: sonTexto),
-                          label: Tx('Generar código', style: TextStyle(color: sonTexto)),
+                          child: Tx('Instalar con código', style: TextStyle(color: sonTextoSuave)),
                         ),
                       ],
                     ),
@@ -3036,17 +3051,6 @@ class _DialogoAgenteState extends State<_DialogoAgente> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      TextField(
-                        controller: _carpeta,
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          labelText: tr('Carpeta de clientes vista desde el servidor'),
-                          hintText: tr(r'Ej: D:\HIGIENE Y SEGURIDAD\00. CLIENTES'),
-                          helperText: tr('En el servidor conviene la ruta local (D:\\...), no la K: ni \\\\sa-server: el agente corre como servicio.'),
-                          helperMaxLines: 2,
-                        ),
-                      ),
                       const SizedBox(height: 10),
                       Tx('Comando para instalarlo en el servidor (una sola vez):', style: TextStyle(fontWeight: FontWeight.w600, color: sonTexto)),
                       const SizedBox(height: 6),
@@ -3068,11 +3072,11 @@ class _DialogoAgenteState extends State<_DialogoAgente> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Tx(
-                        'Si preferís instalarlo en una PC común, abrí el programa con doble clic y pegá el código: '
-                        'funciona igual, pero solo mientras esa PC esté prendida.',
-                        style: TextStyle(color: sonTextoSuave, fontSize: 12),
+                      const SizedBox(height: 8),
+                      TextButton.icon(
+                        onPressed: _descargaDisponible ? () => abrirInforme('$apiBaseUrl/api/agentes/descargar?token=${SesionAdmin.token}') : null,
+                        icon: Icon(Icons.download, color: sonTextoSuave, size: 18),
+                        label: Tx('Descargar programa', style: TextStyle(color: sonTextoSuave)),
                       ),
                     ],
                     if (_error != null) ...[
