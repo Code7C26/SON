@@ -1017,6 +1017,9 @@ class _PantallaOrdenesState extends State<PantallaOrdenes> {
   // Controladores de Recurrencia (Estilo Google Calendar)
   bool _esRecurrente = false;
   final TextEditingController _recurrenciaValorCtrl = TextEditingController(text: '1');
+
+  /// Campos angostos de números: el relleno del tema (24 px por lado) no deja ver lo que se escribe.
+  static const _campoNumeroChico = InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 12));
   String _recurrenciaTipo = 'día'; // día, semana, mes
   // Las visitas son en un rango horario: el técnico maneja su horario dentro de la franja.
   final TextEditingController _horaCtrl = TextEditingController(text: '08:00');
@@ -1450,8 +1453,8 @@ class _PantallaOrdenesState extends State<PantallaOrdenes> {
                               Row(
                                 children: [
                                   SizedBox(
-                                    width: 60,
-                                    child: TextField(controller: _recurrenciaValorCtrl, keyboardType: TextInputType.number, textAlign: TextAlign.center)
+                                    width: 72,
+                                    child: TextField(controller: _recurrenciaValorCtrl, keyboardType: TextInputType.number, textAlign: TextAlign.center, decoration: _campoNumeroChico)
                                   ),
                                   const SizedBox(width: 16),
                                   DropdownButton<String>(
@@ -1487,7 +1490,7 @@ class _PantallaOrdenesState extends State<PantallaOrdenes> {
                                 title: Row(
                                   children: [
                                     const Tx('Después de '),
-                                    SizedBox(width: 50, child: TextField(controller: _terminaRepeticionesCtrl, textAlign: TextAlign.center)),
+                                    SizedBox(width: 72, child: TextField(controller: _terminaRepeticionesCtrl, keyboardType: TextInputType.number, textAlign: TextAlign.center, decoration: _campoNumeroChico)),
                                     const Tx(' repeticiones'),
                                   ],
                                 ),
