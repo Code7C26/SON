@@ -1529,10 +1529,20 @@ class _PantallaOrdenesState extends State<PantallaOrdenes> {
 
   String _filtroEstado = 'Todas';
 
+  /// En la vista por semana solo cuentan las órdenes de la semana que se está viendo.
+  bool _enSemanaVisible(dynamic orden) {
+    if (_vista != 'semana') return true;
+    final fecha = _fechaDeOrden(orden);
+    if (fecha == null) return false;
+    final dia = DateTime(fecha.year, fecha.month, fecha.day);
+    final lunes = DateTime(_lunes.year, _lunes.month, _lunes.day);
+    return !dia.isBefore(lunes) && dia.isBefore(lunes.add(const Duration(days: 7)));
+  }
+
   /// Píldoras para filtrar las órdenes por estado, con la cantidad de cada uno.
   Widget _barraFiltros() {
     const opciones = ['Todas', 'Por asignar', 'Pendiente', 'En progreso', 'Completada'];
-    final base = _ordenes.where(_coincide).toList();
+    final base = _ordenes.where((o) => _coincide(o) && _enSemanaVisible(o)).toList();
     return Wrap(
       spacing: AppSpacing.s8,
       runSpacing: AppSpacing.s8,

@@ -859,6 +859,8 @@ app.put('/api/ordenes/:id/estado', usuarioDelPanelOTecnico, async (req, res) => 
 
 app.delete('/api/ordenes/:id', usuarioDelPanel, async (req, res) => {
     try {
+        // Al borrar una orden que se repite, se van con ella las visitas futuras que todavía no se hicieron.
+        await pool.query(`DELETE FROM ordenes WHERE orden_padre_id = $1 AND estado IN ('Pendiente', 'Por asignar')`, [req.params.id]);
         await pool.query('DELETE FROM ordenes WHERE id = $1', [req.params.id]);
         res.json({ mensaje: 'Eliminada' });
     } catch (error) {
