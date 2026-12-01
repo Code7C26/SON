@@ -416,7 +416,8 @@ async function detalleDePresupuesto(consulta, id) {
     const ultima = Math.max(...versiones.rows.map((v) => v.version));
     return {
         ...presentarEncabezado(leido.fila),
-        editable: leido.fila.estado === 'Borrador',
+        // Se puede cambiar en cualquier estado, pero solo la versión más nueva (las anteriores son historial).
+        editable: leido.fila.version === ultima,
         esUltimaVersion: leido.fila.version === ultima,
         items: leido.items,
         calculo: presentarCalculo(calculo),
@@ -612,7 +613,8 @@ function registrarRutasPresupuestos(app, { pool, soloComercial }) {
         }
     });
 
-    // Cambia un borrador. Los presupuestos enviados no se tocan: se crea una versión nueva ("act").
+    // Cambia un presupuesto en cualquier estado (por si se equivocaron). Solo la versión más nueva:
+    // las anteriores quedan como historial. Para mandar precios nuevos sigue existiendo la versión "act".
     app.put('/api/presupuestos/:id', soloComercial, async (req, res) => {
         const id = parseEntero(req.params.id);
         if (Number.isNaN(id)) return res.status(400).json({ error: 'Presupuesto inválido' });
@@ -625,14 +627,15 @@ function registrarRutasPresupuestos(app, { pool, soloComercial }) {
             if (!d.items.length) return res.status(400).json({ error: 'Agregá al menos un ítem al presupuesto' });
 
             await cliente.query('BEGIN');
-            const actual = await cliente.query('SELECT estado FROM presupuestos WHERE id = $1 FOR UPDATE', [id]);
+            const actual = await cliente.query('SELECT estado, numero, version FROM presupuestos WHERE id = $1 FOR UPDATE', [id]);
             if (!actual.rows[0]) {
                 await cliente.query('ROLLBACK');
                 return res.status(404).json({ error: 'Ese presupuesto no existe' });
             }
-            if (actual.rows[0].estado !== 'Borrador') {
+            const ultimaVersion = await cliente.query('SELECT MAX(version)::int AS version FROM presupuestos WHERE numero = $1', [actual.rows[0].numero]);
+            if (actual.rows[0].version !== ultimaVersion.rows[0].version) {
                 await cliente.query('ROLLBACK');
-                return res.status(409).json({ error: 'Este presupuesto ya se envió y no se puede modificar. Creá una versión actualizada ("act").' });
+                return res.status(409).json({ error: 'Esta es una versión anterior: los cambios se hacen en la versión más nueva.' });
             }
             let empresa = null;
             if (d.empresaId !== null) {
@@ -666,6 +669,14 @@ function registrarRutasPresupuestos(app, { pool, soloComercial }) {
             if (req.body.solicitudIds !== undefined) {
                 await cliente.query('DELETE FROM presupuesto_solicitudes WHERE presupuesto_id = $1', [id]);
                 await vincularSolicitudes(cliente, id, d.solicitudIds);
+            }
+            // Si ya estaba enviado, las notas de técnicos que se le sumen quedan como "Presupuestada".
+            if (actual.rows[0].estado !== 'Borrador') {
+                await cliente.query(
+                    `UPDATE solicitudes_presupuesto SET estado = 'Presupuestada', actualizada_en = now()
+                     WHERE estado IN ('Nueva', 'En presupuesto') AND id IN (SELECT solicitud_id FROM presupuesto_solicitudes WHERE presupuesto_id = $1)`,
+                    [id]
+                );
             }
             await cliente.query('COMMIT');
             res.json(await detalleDePresupuesto(pool, id));
@@ -881,6 +892,7 @@ function registrarRutasPresupuestos(app, { pool, soloComercial }) {
         }
     });
 
+    // Se puede borrar en cualquier estado (por si se equivocaron y lo quieren volver a hacer).
     app.delete('/api/presupuestos/:id', soloComercial, async (req, res) => {
         const id = parseEntero(req.params.id);
         if (Number.isNaN(id)) return res.status(400).json({ error: 'Presupuesto inválido' });
@@ -892,14 +904,10 @@ function registrarRutasPresupuestos(app, { pool, soloComercial }) {
                 await cliente.query('ROLLBACK');
                 return res.status(404).json({ error: 'Ese presupuesto no existe' });
             }
-            if (actual.rows[0].estado !== 'Borrador') {
-                await cliente.query('ROLLBACK');
-                return res.status(409).json({ error: 'Solo se pueden borrar los borradores. Un presupuesto enviado queda como historial: marcalo como Rechazado.' });
-            }
-            // Las notas que solo estaban en este borrador vuelven a "Nueva".
+            // Las notas de técnicos que solo estaban en este presupuesto vuelven a "Nueva" para poder presupuestarlas de nuevo.
             await cliente.query(
                 `UPDATE solicitudes_presupuesto SET estado = 'Nueva', actualizada_en = now()
-                 WHERE estado = 'En presupuesto'
+                 WHERE estado IN ('En presupuesto', 'Presupuestada')
                    AND id IN (SELECT solicitud_id FROM presupuesto_solicitudes WHERE presupuesto_id = $1)
                    AND id NOT IN (SELECT solicitud_id FROM presupuesto_solicitudes WHERE presupuesto_id <> $1)`,
                 [id]
