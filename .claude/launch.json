@@ -18,6 +18,15 @@
       "port": 3000
     },
     {
+      "name": "backend",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "process.chdir('C:/Users/franc/SONoperation/src/backend'); require('C:/Users/franc/SONoperation/src/backend/index.js')"
+      ],
+      "port": 3000
+    },
+    {
       "name": "panel-estatico",
       "runtimeExecutable": "python",
       "runtimeArgs": [

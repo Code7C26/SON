@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -55,6 +56,7 @@ Map<String, dynamic> _presupuesto({
 Map<String, dynamic> _detalleDe(Map<String, dynamic> p) => {
       ...p,
       'esUltimaVersion': true,
+      'editable': true,
       'bonificacion': 0,
       'cliente': {'razonSocial': p['cliente']},
       'items': [
@@ -158,6 +160,10 @@ class _Servidor {
     if (presupuestoId != null && metodo == 'GET') {
       final p = presupuestos.firstWhere((x) => x['id'] == int.parse(presupuestoId.group(1)!));
       return _ok(_detalleDe(p));
+    }
+    if (presupuestoId != null && metodo == 'DELETE') {
+      presupuestos.removeWhere((x) => x['id'] == int.parse(presupuestoId.group(1)!));
+      return _ok({'ok': true});
     }
     final estadoPresupuesto = RegExp(r'^/api/presupuestos/(\d+)/estado$').firstMatch(ruta);
     if (estadoPresupuesto != null && metodo == 'PUT') {
@@ -584,11 +590,11 @@ void main() {
         await tester.enterText(find.byKey(const Key('campo_cuit')), '30-71234567-1');
         await tester.tap(find.byKey(const Key('campo_riesgo')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('R4').last);
+        await tester.tap(find.text('R4 · Combustibles').last);
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('campo_categoria')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('C').last);
+        await tester.tap(find.text('C · Alto riesgo').last);
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('campo_provincia')));
         await tester.pumpAndSettle();
@@ -641,7 +647,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Ficha del cliente'), findsOneWidget);
         expect(find.widgetWithText(TextField, 'Acerbon SRL'), findsOneWidget);
-        expect(find.text('R3'), findsOneWidget, reason: 'el riesgo guardado aparece elegido');
+        expect(find.text('R3 · Muy combustibles'), findsOneWidget, reason: 'el riesgo guardado aparece elegido, con su significado');
         expect(find.text('Córdoba'), findsOneWidget);
 
         await tester.enterText(find.byKey(const Key('campo_email')), 'nuevo@acerbon.com');
@@ -797,6 +803,43 @@ void main() {
     });
   });
 
+  group('mapa del Panel de Control', () {
+    String haceMinutos(int minutos) => DateTime.now().toUtc().subtract(Duration(minutes: minutos)).toIso8601String();
+    Finder enElMapa(String texto) => find.descendant(of: find.byType(FlutterMap), matching: find.text(texto));
+
+    testWidgets('no muestra la última ubicación de hace días: solo a quien mandó señal en la última hora', (tester) async {
+      _pantallaGrande(tester);
+      final servidor = _Servidor(tecnicos: [
+        {'id': 1, 'nombre': 'María Claudia', 'lat': -31.66, 'lng': -64.43, 'ubicacion_en': haceMinutos(9 * 24 * 60)},
+        {'id': 2, 'nombre': 'Juan Pérez', 'lat': -31.65, 'lng': -64.42, 'ubicacion_en': haceMinutos(2)},
+      ]);
+      await servidor.correr(() async {
+        await tester.pumpWidget(_app(const Scaffold(body: PantallaDashboard(nombreAdmin: 'Marcos'))));
+        await tester.pumpAndSettle();
+        expect(enElMapa('Juan Pérez'), findsOneWidget, reason: 'mandó su ubicación hace 2 minutos');
+        expect(enElMapa('María Claudia'), findsNothing, reason: 'su última ubicación es de hace 9 días');
+        expect(find.byKey(const Key('mapa_sin_tecnicos')), findsNothing);
+        await _cerrar(tester);
+      });
+    });
+
+    testWidgets('si nadie está en campo, el mapa queda vacío y lo avisa', (tester) async {
+      _pantallaGrande(tester);
+      final servidor = _Servidor(tecnicos: [
+        {'id': 1, 'nombre': 'María Claudia', 'lat': -31.66, 'lng': -64.43, 'ubicacion_en': haceMinutos(9 * 24 * 60)},
+        {'id': 2, 'nombre': 'Francina', 'lat': -31.67, 'lng': -64.43, 'ubicacion_en': haceMinutos(18 * 24 * 60)},
+      ]);
+      await servidor.correr(() async {
+        await tester.pumpWidget(_app(const Scaffold(body: PantallaDashboard(nombreAdmin: 'Marcos'))));
+        await tester.pumpAndSettle();
+        expect(enElMapa('María Claudia'), findsNothing);
+        expect(enElMapa('Francina'), findsNothing);
+        expect(find.byKey(const Key('mapa_sin_tecnicos')), findsOneWidget);
+        await _cerrar(tester);
+      });
+    });
+  });
+
   group('ayudas de texto', () {
     test('fechaCorta usa Hoy, Ayer o la fecha', () {
       final ahora = DateTime(2026, 10, 27, 18, 0);
@@ -883,6 +926,65 @@ void main() {
         await tester.pumpAndSettle();
         expect(servidor.pedidosA('PUT', '/api/presupuestos/1/estado'), hasLength(1));
         expect(servidor.presupuestos.firstWhere((p) => p['id'] == 1)['estado'], 'Negociando');
+        await _cerrar(tester);
+      });
+    });
+
+    testWidgets('las cinco columnas del tablero entran enteras (Aceptado y Rechazado no se cortan)', (tester) async {
+      _pantallaGrande(tester);
+      final servidor = _Servidor(presupuestos: [
+        _presupuesto(id: 3, numero: 3613, cliente: 'PRUEBAS APP', estado: 'Aceptado'),
+      ]);
+      await servidor.correr(() async {
+        await tester.pumpWidget(_app(const Scaffold(body: PantallaPresupuestos())));
+        await tester.pumpAndSettle();
+        final ancho = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+        for (final estado in estadosPresupuesto) {
+          final caja = tester.getRect(find.byKey(Key('columna_$estado')));
+          expect(caja.right, lessThanOrEqualTo(ancho), reason: 'la columna $estado se ve entera');
+        }
+        await _cerrar(tester);
+      });
+    });
+
+    testWidgets('un presupuesto aceptado se puede eliminar desde el tablero', (tester) async {
+      _pantallaGrande(tester);
+      final servidor = _Servidor(presupuestos: [
+        _presupuesto(id: 3, numero: 3613, cliente: 'PRUEBAS APP', estado: 'Aceptado'),
+      ]);
+      await servidor.correr(() async {
+        await tester.pumpWidget(_app(const Scaffold(body: PantallaPresupuestos())));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('menu_tablero_3')));
+        await tester.pumpAndSettle();
+        expect(find.text('Editar'), findsOneWidget);
+        await tester.tap(find.text('Eliminar'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('confirmar_eliminar_presupuesto')));
+        await tester.pumpAndSettle();
+        expect(servidor.pedidosA('DELETE', '/api/presupuestos/3'), hasLength(1));
+        expect(find.byKey(const Key('tablero_3')), findsNothing, reason: 'ya no está en el tablero');
+        await _cerrar(tester);
+      });
+    });
+
+    testWidgets('el detalle de un presupuesto enviado ofrece editar y eliminar', (tester) async {
+      _pantallaGrande(tester);
+      final servidor = _Servidor(presupuestos: [
+        _presupuesto(id: 1, numero: 3612, cliente: 'Acerbon SRL', estado: 'Negociando'),
+      ]);
+      await servidor.correr(() async {
+        await tester.pumpWidget(_app(const Scaffold(body: PantallaPresupuestos())));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('tablero_1')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('detalle_editar')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('detalle_eliminar')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('confirmar_eliminar_presupuesto')));
+        await tester.pumpAndSettle();
+        expect(servidor.pedidosA('DELETE', '/api/presupuestos/1'), hasLength(1));
+        expect(find.text('SEGUIMIENTO'), findsNothing, reason: 'se cierra el detalle');
         await _cerrar(tester);
       });
     });

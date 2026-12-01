@@ -1,8 +1,30 @@
 {
-  "descripcion": "Honorarios referenciales del CIEC de enero de 2026 y módulos del Colegio de Geólogos, tomados de la planilla de la empresa. Las filas sin valor son las que la planilla todavía no tiene completas.",
+  "descripcion": "Honorarios referenciales del CIEC de enero de 2026, módulos del Colegio de Geólogos y costos internos, tomados de la planilla \"Presupuestador SIMA v 3.0\" de la empresa. Las filas sin valor son las que la planilla calcula a mano (más de 10.000 m², más de 100 puestos).",
+  "version_planilla": "3.0",
+  "revision_semilla": 2,
   "mes_base": "2026-01",
   "valor_modulo_geologos": 44000,
   "notas": {
+    "Protocolo I - Cond. de Seguridad (R2-R3-R4)": "Se presupuesta para empresas R2, R3 o R4 que necesitan el Informe Técnico de Seguridad en Protección contra Incendio (EPI). Se toma el honorario referencial; los aranceles y tasas del colegio se informan pero no se presupuestan.",
+    "Protocolo I - Cond. de Seguridad (R5-R6)": "Se presupuesta para empresas R5 o R6 que necesitan el Informe Técnico de Seguridad en Protección contra Incendio (EPI). Es el 90 % de los honorarios R2-R3-R4. Los aranceles y tasas del colegio se informan pero no se presupuestan.",
+    "Protocolo II - VISADO Cond. de Seguridad (R2-R3-R4)": "Se presupuesta para la renovación anual del Informe Técnico de Seguridad en Protección contra Incendio de empresas R2, R3 o R4.",
+    "Protocolo III - Manual de Emergencias (R2 a R6)": "Se presupuesta cuando la empresa necesita el Manual de Emergencias y Plan de Evacuación (son lo mismo). Si se hace junto con el EPI, se cobra aparte.",
+    "Protocolo IV - Proyecto Seguridad Contra Incendio (R2-R3-R4)": "Se presupuesta cuando el cliente pide un proyecto de seguridad contra incendio para una obra en construcción, una gran ampliación o un sistema fijo contra incendios desde cero.",
+    "Protocolo VI - Protocolos de Ergonomía": "Se presupuesta cuando la empresa necesita el estudio de ergonomía de cada puesto de trabajo.",
+    "Honorarios Servicios HyS - Excepto Construcción": "Abonos mensuales de asesoría externa en establecimientos permanentes (todo menos construcción). La cantidad de personas se toma con los operativos + 50 % de los administrativos. 1 DTT o 1 DTG son 8 horas cada uno; las horas de traslado se suman aparte.",
+    "Honorarios Servicios HyS - Construcción": "Servicio para obras de construcción: programa de seguridad, visitas, legajo técnico, capacitaciones y auditorías. 1 DTT o 1 DTG son 8 horas cada uno; las horas de traslado se suman aparte."
+  },
+  "alcances": {
+    "Protocolo I - Cond. de Seguridad (R2-R3-R4)": "Elaboración del Informe Técnico de Seguridad en Protección contra Incendio. Incluye: relevamiento de campo e inspección visual, cálculo de la carga de fuego y del riesgo, verificación de las condiciones constructivas (sectorización), auditoría de medios de escape (evacuación), revisión de señalización e iluminación de emergencia, control de equipos de extinción, elaboración y visado del informe.",
+    "Protocolo I - Cond. de Seguridad (R5-R6)": "Elaboración del Informe Técnico de Seguridad en Protección contra Incendio. Incluye: relevamiento de campo e inspección visual, cálculo de la carga de fuego y del riesgo, verificación de las condiciones constructivas (sectorización), auditoría de medios de escape (evacuación), revisión de señalización e iluminación de emergencia, control de equipos de extinción, elaboración y visado del informe.",
+    "Protocolo II - VISADO Cond. de Seguridad (R2-R3-R4)": "Renovación anual del Informe Técnico de Seguridad en Protección contra Incendio: se certifica que el establecimiento mantiene las condiciones de seguridad aprobadas originalmente y que los riesgos (R2, R3 o R4) no empeoraron. Incluye: inspección comparativa (control de modificaciones), verificación de la carga de fuego, auditoría de mantenimiento de instalaciones, control de medios de escape y evacuación, confección del informe y visado (trabajo de gabinete).",
+    "Protocolo III - Manual de Emergencias (R2 a R6)": "Diseño, implementación y visado del Manual de Emergencias y Plan de Evacuación, para que el establecimiento esté preparado para evacuar a sus ocupantes de forma segura ante un siniestro. Incluye: redacción del manual de emergencias (trabajo de gabinete), asignación de roles y responsabilidades ante emergencias, diseño de los planos de evacuación, capacitación del personal (trabajo de campo), organización y ejecución de un simulacro de evacuación, y visado del manual de emergencias.",
+    "Protocolo IV - Proyecto Seguridad Contra Incendio (R2-R3-R4)": "Proyecto de Seguridad contra Incendio: ingeniería, cálculo y diseño en planos para obras nuevas, grandes ampliaciones o establecimientos que deben instalar un sistema fijo contra incendios. Incluye: análisis de arquitectura y memoria descriptiva, cálculo de protección pasiva (diseño constructivo), diseño de medios de escape, ingeniería hidráulica y sistemas activos, confección de planimetría específica (planos de PCI), visado y aprobación de la documentación.",
+    "Protocolo VI - Protocolos de Ergonomía": "Estudio ergonómico de cada puesto de trabajo. Incluye: trabajo de campo (observación y medición), identificación y evaluación inicial (planillas 1 y 2 de la SRT), estudios ergonómicos específicos, diseño de mejoras de los puestos de trabajo, plan de acción, elaboración del informe y visado.",
+    "Honorarios Servicios HyS - Excepto Construcción": "Servicio de asesoramiento en Higiene y Seguridad para establecimientos permanentes (industrias, comercios, logística, agro y servicios). Incluye: asesoría externa mensual, horas profesionales de gabinete y de campo, capacitaciones y entrenamientos, auditorías e inspecciones.",
+    "Honorarios Servicios HyS - Construcción": "Servicio de Higiene y Seguridad para obras de construcción. Incluye: confección del programa de seguridad, visitas a obra, confección y mantenimiento del legajo técnico de obra, capacitaciones específicas de obra y auditorías para comitentes y contratistas principales."
+  },
+  "notas_planilla_anterior": {
     "Protocolo I - Cond. de Seguridad (R2-R3-R4)": "Esta tabla se usa para el EPI: Estudio de Protección contra incendio. El presupuesto se hace tomando la columna verde (honorarios referenciales). Los aranceles y tasas se cobran por separado, se informan pero no se presupuestan. Los aranceles los paga el comitente o el profesional, quienes les pagan al colegio.",
     "Protocolo I - Cond. de Seguridad (R5-R6)": "Esta tabla se usa para el EPI: Estudio de Protección contra incendio. El presupuesto se hace tomando la columna verde (honorarios referenciales). Los aranceles y tasas se cobran por separado, se informan pero no se presupuestan. Los aranceles los paga el comitente o el profesional, quienes les pagan al colegio. Ver la tabla de riesgos y sus significados R2 a R6 y por superficie.",
     "Protocolo II - VISADO Cond. de Seguridad (R2-R3-R4)": "Este cuadro es para la renovación (idem anterior pero para renovar todos los años)",
@@ -72,14 +94,14 @@
       "familia": "CIEC",
       "servicio": "Protocolo I - Cond. de Seguridad (R5-R6)",
       "tramo": "0-250 m²",
-      "detalle": null,
+      "detalle": "90% de honorarios R2-R3-R4",
       "valor_base": 224000
     },
     {
       "familia": "CIEC",
       "servicio": "Protocolo I - Cond. de Seguridad (R5-R6)",
       "tramo": "251-500 m²",
-      "detalle": null,
+      "detalle": "90% de honorarios R2-R3-R4",
       "valor_base": 403200
     },
     {
@@ -446,33 +468,213 @@
       "detalle": "25 módulos (honorario mínimo del Colegio de Geólogos)",
       "valor_base": null,
       "modulos": 25
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Informe de Inspección de Seguridad",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Programas de Seguridad",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Informe de Instalaciones Eléctricas",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Certificación Eléctrica Apta",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Medición de Puestas a Tierra",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Informe Termográfico de Instalaciones Eléctricas",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Medición de Protección Catódica",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Medición de Iluminación Laboral",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Medición de Iluminación y Estado de Luminarias de Emergencia",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Medición de Ruido Laboral",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Medición de Ruido Ambiental",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Medición de Ruido Ambiental Certificada ROLA",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Medición de Vibraciones",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Medición de Material Particulado Laboral",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Análisis de Agua Completo",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Análisis de Agua Bacteriológico",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Análisis de Agua Completo según Código Alimentario",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Análisis de HTP en Efluentes Industriales",
+      "tramo": "",
+      "detalle": "Hidrocarburos totales de petróleo",
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Análisis de Efluentes según Decreto 847",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Análisis de Exposición a Bencenos",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2,
+      "nota": "Ver con Laly antes de presupuestar (así figura en la planilla v3.0)."
+    },
+    {
+      "familia": "Servicios propios",
+      "servicio": "Gestiones para Habilitación Municipal de Empresas",
+      "tramo": "",
+      "detalle": null,
+      "valor_base": null,
+      "desde_revision": 2,
+      "nota": "Ver con Laly antes de presupuestar (así figura en la planilla v3.0)."
     }
   ],
   "costos": [
     {
       "concepto": "Hora Técnico",
       "unidad": "hora",
-      "indexa": true
+      "indexa": true,
+      "valor_base": 10655,
+      "mes_base": "2026-01"
     },
     {
       "concepto": "Hora Licenciado",
       "unidad": "hora",
-      "indexa": true
+      "indexa": true,
+      "valor_base": 11435,
+      "mes_base": "2026-01"
     },
     {
       "concepto": "Viáticos",
       "unidad": "día",
-      "indexa": true
+      "indexa": true,
+      "valor_base": 12940,
+      "mes_base": "2026-01"
     },
     {
       "concepto": "Hotel",
       "unidad": "noche",
-      "indexa": true
+      "indexa": true,
+      "valor_base": 56610,
+      "mes_base": "2026-01"
     },
     {
       "concepto": "Kilómetro en auto",
       "unidad": "km",
-      "indexa": false
+      "indexa": false,
+      "valor_base": 294.5,
+      "mes_base": "2026-11"
     }
   ]
 }

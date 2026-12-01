@@ -4,3 +4,6 @@
 
 # Credenciales de prueba locales
 .claude/tecnico-de-prueba.txt
+
+# Archivos temporales que deja Office mientras un documento está abierto
+~$*

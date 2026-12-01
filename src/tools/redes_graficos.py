@@ -323,7 +323,107 @@ def oferta(alto, nombre):
     guardar(lienzo, nombre)
 
 
+RELLENO = (231, 231, 231)  # #E7E7E7
+
+
+def cohete(lado=2000):
+    """Cohete plano en coral, apuntando arriba a la derecha como el emoji. Se dibuja grande y se achica para que quede liso."""
+    im = Image.new('RGBA', (lado, lado), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    c = lado / 2
+    s = lado / 2000
+    # Llama (dorado, con el centro coral)
+    llama = [(c - 80 * s, 1400 * s), (c + 80 * s, 1400 * s), (c + 60 * s, 1530 * s), (c, 1720 * s), (c - 60 * s, 1530 * s)]
+    d.polygon(llama, fill=ORO)
+    d.polygon([(c - 40 * s, 1400 * s), (c + 40 * s, 1400 * s), (c + 28 * s, 1500 * s), (c, 1600 * s), (c - 28 * s, 1500 * s)], fill=CORAL)
+    # Aletas
+    d.polygon([(c - 170 * s, 1040 * s), (c - 330 * s, 1280 * s), (c - 330 * s, 1420 * s), (c - 170 * s, 1320 * s)], fill=CORAL)
+    d.polygon([(c + 170 * s, 1040 * s), (c + 330 * s, 1280 * s), (c + 330 * s, 1420 * s), (c + 170 * s, 1320 * s)], fill=CORAL)
+    # Tobera
+    d.polygon([(c - 110 * s, 1340 * s), (c + 110 * s, 1340 * s), (c + 85 * s, 1410 * s), (c - 85 * s, 1410 * s)], fill=LINEA)
+    # Cuerpo: punta ojival + tramo recto
+    puntos = []
+    for i in range(41):
+        t = i / 40
+        puntos.append((c - 180 * s * (1 - (1 - t) ** 2), (280 + 520 * t) * s))
+    izquierda = puntos + [(c - 180 * s, 1360 * s)]
+    derecha = [(2 * c - x, y) for x, y in reversed(izquierda)]
+    d.polygon(izquierda + derecha, fill=CORAL)
+    # Ventana
+    d.ellipse((c - 95 * s, 720 * s, c + 95 * s, 910 * s), fill=TINTA)
+    d.ellipse((c - 62 * s, 753 * s, c + 62 * s, 877 * s), fill=CANVAS)
+    return im.rotate(-45, resample=Image.BICUBIC, center=(c, c))
+
+
+def celular(lado=2000):
+    """Celular coral con la jornada en pantalla: dos tarjetas y una tilde."""
+    im = Image.new('RGBA', (lado, lado), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    s = lado / 2000
+    d.rounded_rectangle((640 * s, 300 * s, 1360 * s, 1700 * s), 130 * s, fill=CORAL)
+    d.rounded_rectangle((700 * s, 380 * s, 1300 * s, 1560 * s), 70 * s, fill=CANVAS)
+    d.rounded_rectangle((900 * s, 420 * s, 1100 * s, 460 * s), 20 * s, fill=TINTA)       # parlante
+    d.rounded_rectangle((900 * s, 1600 * s, 1100 * s, 1640 * s), 20 * s, fill=TINTA)     # barra de inicio
+    for i, y in enumerate((560, 860)):
+        d.rounded_rectangle((770 * s, y * s, 1230 * s, (y + 230) * s), 40 * s, fill=TINTA if i == 0 else LINEA)
+        d.ellipse((810 * s, (y + 55) * s, 930 * s, (y + 175) * s), fill=CORAL if i == 0 else CANVAS)
+        d.rounded_rectangle((960 * s, (y + 70) * s, 1180 * s, (y + 110) * s), 20 * s, fill=CANVAS if i == 0 else TINTA)
+        d.rounded_rectangle((960 * s, (y + 135) * s, 1110 * s, (y + 165) * s), 15 * s, fill=TEXTO_OSC_2 if i == 0 else GRIS)
+    tilde(d, 870 * s, 675 * s, 32 * s, TINTA, round(16 * s))
+    # Botón coral abajo
+    d.rounded_rectangle((770 * s, 1380 * s, 1230 * s, 1480 * s), 50 * s, fill=CORAL)
+    return im
+
+
+def informe(lado=2000):
+    """Hoja coral con la esquina doblada, renglones y una insignia dorada con tilde."""
+    im = Image.new('RGBA', (lado, lado), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    s = lado / 2000
+    x0, y0, x1, y1, doblez = 560, 260, 1360, 1560, 260
+    d.polygon([(x0 * s, y0 * s), ((x1 - doblez) * s, y0 * s), (x1 * s, (y0 + doblez) * s), (x1 * s, y1 * s), (x0 * s, y1 * s)], fill=CORAL)
+    d.polygon([((x1 - doblez) * s, y0 * s), ((x1 - doblez) * s, (y0 + doblez) * s), (x1 * s, (y0 + doblez) * s)], fill=CANVAS)
+    for y, ancho in ((620, 520), (740, 600), (860, 600), (980, 440), (1100, 560)):
+        d.rounded_rectangle((660 * s, y * s, (660 + ancho) * s, (y + 50) * s), 25 * s, fill=TINTA)
+    # Insignia
+    cx, cy, r = 1340, 1500, 260
+    d.ellipse(((cx - r - 40) * s, (cy - r - 40) * s, (cx + r + 40) * s, (cy + r + 40) * s), fill=TINTA)
+    d.ellipse(((cx - r) * s, (cy - r) * s, (cx + r) * s, (cy + r) * s), fill=ORO)
+    tilde(d, cx * s, cy * s, 110 * s, TINTA, round(46 * s))
+    return im
+
+
+def pregunta(lado=2000):
+    """Globo de diálogo coral con un signo de pregunta."""
+    im = Image.new('RGBA', (lado, lado), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    s = lado / 2000
+    d.rounded_rectangle((320 * s, 360 * s, 1680 * s, 1440 * s), 300 * s, fill=CORAL)
+    d.polygon([(560 * s, 1380 * s), (900 * s, 1380 * s), (460 * s, 1700 * s)], fill=CORAL)
+    letra = fuente('PlusJakartaSans-Bold.ttf', round(820 * s))
+    caja = d.textbbox((0, 0), '?', font=letra)
+    d.text((1000 * s - (caja[0] + caja[2]) / 2, 900 * s - (caja[1] + caja[3]) / 2), '?', font=letra, fill=TINTA)
+    return im
+
+
+def destacada(dibujo, nombre, tamano=600):
+    # Instagram recorta la portada de la destacada en un círculo al centro: el dibujo queda dentro de ~600 px.
+    lienzo = nuevo(1080, 1920, TINTA)
+    dibujo = recortar(dibujo)
+    dibujo.thumbnail((tamano, tamano), Image.LANCZOS)
+    lienzo.alpha_composite(dibujo, ((1080 - dibujo.width) // 2, (1920 - dibujo.height) // 2))
+    guardar(lienzo, f'destacadas/{nombre}')
+
+
+def destacadas():
+    destacada(cohete(), 'destacada-cohete.png')        # Demo
+    destacada(celular(), 'destacada-app.png', 640)
+    destacada(informe(), 'destacada-informes.png', 610)
+    destacada(pregunta(), 'destacada-preguntas.png', 540)
+
+
 if __name__ == '__main__':
+    destacadas()
     perfil()
     portada_facebook()
     banner_linkedin()

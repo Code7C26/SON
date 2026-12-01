@@ -105,7 +105,7 @@ async function api(metodo, ruta, token, cuerpo) {
         paso('Rechaza un mes que no existe', mesInvalido.status === 400);
 
         const tarifas = await api('GET', '/api/tarifas?mes=2026-09', c);
-        paso('Comercial ve el tarifario CIEC (61 filas)', tarifas.status === 200 && Array.isArray(tarifas.datos.tarifas) && tarifas.datos.tarifas.length === 61, `cantidad=${tarifas.datos && tarifas.datos.tarifas && tarifas.datos.tarifas.length}`);
+        paso('Comercial ve el tarifario CIEC (planilla v3.0: 82 filas)', tarifas.status === 200 && Array.isArray(tarifas.datos.tarifas) && tarifas.datos.tarifas.length === 82, `cantidad=${tarifas.datos && tarifas.datos.tarifas && tarifas.datos.tarifas.length}`);
         const hys = (tarifas.datos.tarifas || []).find((t) => t.tramo === '1 a 15 trabajadores' && /excepto construcci/i.test(t.servicio));
         paso(
             'La tarifa de HyS 1 a 15 trabajadores tiene precio actualizado a septiembre (más que el de enero)',
@@ -194,7 +194,7 @@ async function api(metodo, ruta, token, cuerpo) {
         paso('Se puede editar un borrador', edit.status === 200 && edit.datos.bonificacion === 10 && edit.datos.items.length === 1 && edit.datos.calculo.totalMensual === 180000);
 
         const enviado = await api('PUT', `/api/presupuestos/${presupuestoId}/estado`, c, { estado: 'Enviado' });
-        paso('Al enviarlo deja de ser editable y anota la fecha', enviado.status === 200 && enviado.datos.estado === 'Enviado' && enviado.datos.editable === false && !!enviado.datos.fechaEnvio);
+        paso('Al enviarlo anota la fecha y se puede seguir editando', enviado.status === 200 && enviado.datos.estado === 'Enviado' && enviado.datos.editable === true && !!enviado.datos.fechaEnvio);
         const notaPresupuestada = await pool.query('SELECT estado FROM solicitudes_presupuesto WHERE id = $1', [solicitudId]);
         paso('Al enviarlo, la nota pasa a Presupuestada', notaPresupuestada.rows[0].estado === 'Presupuestada');
 
@@ -210,10 +210,7 @@ async function api(metodo, ruta, token, cuerpo) {
         paso('Se puede marcar como facturado', facturado.status === 200 && facturado.datos.facturado === true);
 
         const editarEnviado = await api('PUT', `/api/presupuestos/${presupuestoId}`, c, cuerpoBase);
-        paso('Un presupuesto enviado no se puede modificar', editarEnviado.status === 409, editarEnviado.datos && editarEnviado.datos.error);
-
-        const borrarEnviado = await api('DELETE', `/api/presupuestos/${presupuestoId}`, c);
-        paso('Un presupuesto enviado no se puede borrar', borrarEnviado.status === 409);
+        paso('Un presupuesto ya enviado se puede corregir y mantiene su estado', editarEnviado.status === 200 && editarEnviado.datos.estado === 'Negociando', editarEnviado.datos && (editarEnviado.datos.error || editarEnviado.datos.estado));
 
         const act = await api('POST', `/api/presupuestos/${presupuestoId}/actualizar`, c, { repreciar: false });
         paso(`Crear una versión "act" deja el mismo número y etiqueta "${numero} - act"`, act.status === 200 && act.datos.numero === numero && act.datos.version === 2 && act.datos.etiqueta === `${numero} - act` && act.datos.estado === 'Borrador' && act.datos.esUltimaVersion === true);
@@ -221,6 +218,8 @@ async function api(metodo, ruta, token, cuerpo) {
         const actId = act.datos.id;
         const estadoViejo = await api('PUT', `/api/presupuestos/${presupuestoId}/estado`, c, { estado: 'Rechazado' });
         paso('El estado se cambia en la versión más nueva, no en una anterior', estadoViejo.status === 409);
+        const editarViejo = await api('PUT', `/api/presupuestos/${presupuestoId}`, c, cuerpoBase);
+        paso('Una versión anterior no se edita: queda como historial', editarViejo.status === 409);
 
         const pdf = await api('GET', `/api/presupuestos/${actId}/pdf`, c);
         paso(
@@ -240,6 +239,14 @@ async function api(metodo, ruta, token, cuerpo) {
         const yaNo = await api('GET', `/api/presupuestos/${borradorId}`, c);
         paso('El borrador borrado ya no existe', yaNo.status === 404);
         borradorId = null;
+
+        const aceptar = await api('POST', '/api/presupuestos', c, {
+            cliente: { razonSocial: 'Cliente suelto de prueba' },
+            items: [{ descripcion: 'Algo aceptado', precioManual: 1000, periodicidad: 'unico' }],
+        });
+        const aceptado = await api('PUT', `/api/presupuestos/${aceptar.datos.id}/estado`, c, { estado: 'Aceptado' });
+        const borrarAceptado = await api('DELETE', `/api/presupuestos/${aceptar.datos.id}`, c);
+        paso('Un presupuesto aceptado también se puede borrar', aceptado.status === 200 && borrarAceptado.status === 200);
 
         const filtrado = await api('GET', '/api/presupuestos?estado=Enviado', c);
         paso('Se puede filtrar la lista por estado', filtrado.status === 200 && filtrado.datos.every((p) => p.estado === 'Enviado') && !filtrado.datos.some((p) => p.id === actId));

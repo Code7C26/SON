@@ -42,6 +42,18 @@ const List<String> actividadesSugeridas = ['Alimenticia', 'Comercio', 'Estación
 const List<String> riesgosIncendio = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7'];
 const List<String> categoriasEmpresa = ['A', 'B', 'C'];
 
+/// Qué significa cada riesgo de incendio y cada categoría (planilla "Presupuestador SIMA v 3.0").
+const Map<String, String> nombresDeRiesgo = {
+  'R1': 'Explosivos',
+  'R2': 'Inflamables',
+  'R3': 'Muy combustibles',
+  'R4': 'Combustibles',
+  'R5': 'Poco combustibles',
+  'R6': 'Incombustibles',
+  'R7': 'Refractarios',
+};
+const Map<String, String> nombresDeCategoria = {'A': 'Bajo riesgo', 'B': 'Riesgo intermedio', 'C': 'Alto riesgo'};
+
 String _texto(Map<String, dynamic> cliente, String campo) => '${cliente[campo] ?? ''}'.trim();
 
 /// Iguala mayúsculas, tildes y guiones bajos para cruzar una carpeta del disco con su ficha.
@@ -414,7 +426,7 @@ class _DialogoClienteState extends State<DialogoCliente> {
   }
 
   /// Desplegable con "sin definir" al principio. Si el valor guardado no está en la lista, se agrega.
-  Widget _desplegable({required String etiqueta, required String valor, required List<String> opciones, required ValueChanged<String> alCambiar, Key? clave}) {
+  Widget _desplegable({required String etiqueta, required String valor, required List<String> opciones, required ValueChanged<String> alCambiar, Map<String, String> nombres = const {}, Key? clave}) {
     final todas = [if (valor.isNotEmpty && !opciones.contains(valor)) valor, ...opciones];
     return DropdownButtonFormField<String>(
       key: clave,
@@ -423,7 +435,8 @@ class _DialogoClienteState extends State<DialogoCliente> {
       decoration: InputDecoration(labelText: trn(etiqueta)),
       items: [
         DropdownMenuItem(value: '', child: Tx('Sin definir', style: TextStyle(color: sonTextoSuave))),
-        for (final opcion in todas) DropdownMenuItem(value: opcion, child: Tx(opcion, overflow: TextOverflow.ellipsis)),
+        for (final opcion in todas)
+          DropdownMenuItem(value: opcion, child: Tx(nombres[opcion] == null ? opcion : '$opcion · ${nombres[opcion]}', overflow: TextOverflow.ellipsis)),
       ],
       onChanged: (nuevo) => alCambiar(nuevo ?? ''),
     );
@@ -500,8 +513,8 @@ class _DialogoClienteState extends State<DialogoCliente> {
                 _campoActividad(),
               ]),
               _fila([
-                _desplegable(etiqueta: 'Riesgo de incendio', valor: _riesgo, opciones: riesgosIncendio, alCambiar: (v) => _riesgo = v, clave: const Key('campo_riesgo')),
-                _desplegable(etiqueta: 'Categoría', valor: _categoria, opciones: categoriasEmpresa, alCambiar: (v) => _categoria = v, clave: const Key('campo_categoria')),
+                _desplegable(etiqueta: 'Riesgo de incendio', valor: _riesgo, opciones: riesgosIncendio, nombres: nombresDeRiesgo, alCambiar: (v) => _riesgo = v, clave: const Key('campo_riesgo')),
+                _desplegable(etiqueta: 'Categoría', valor: _categoria, opciones: categoriasEmpresa, nombres: nombresDeCategoria, alCambiar: (v) => _categoria = v, clave: const Key('campo_categoria')),
               ]),
               _titulo('Contacto'),
               _fila([

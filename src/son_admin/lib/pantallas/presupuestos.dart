@@ -59,6 +59,7 @@ class _PantallaPresupuestosState extends State<PantallaPresupuestos> with Single
   String? _error;
   String _filtro = '';
   final TextEditingController _busqueda = TextEditingController();
+  final ScrollController _desplazamientoTablero = ScrollController();
 
   @override
   void initState() {
@@ -72,6 +73,7 @@ class _PantallaPresupuestosState extends State<PantallaPresupuestos> with Single
   void dispose() {
     _pestanas.dispose();
     _busqueda.dispose();
+    _desplazamientoTablero.dispose();
     super.dispose();
   }
 
@@ -112,6 +114,17 @@ class _PantallaPresupuestosState extends State<PantallaPresupuestos> with Single
       builder: (_) => _DialogoPresupuesto(id: (fila['id'] as num).toInt(), alCambiar: _cargar),
     );
     if (mounted) _cargar();
+  }
+
+  Future<void> _eliminar(Map<String, dynamic> fila) async {
+    final eliminado = await eliminarPresupuesto(context, id: (fila['id'] as num).toInt(), etiqueta: '${fila['etiqueta']}');
+    if (eliminado && mounted) _cargar();
+  }
+
+  Future<void> _accionDeTarjeta(Map<String, dynamic> fila, String accion) async {
+    if (accion == 'editar') return _abrir(id: (fila['id'] as num).toInt());
+    if (accion == 'eliminar') return _eliminar(fila);
+    return _mover(fila, accion);
   }
 
   Future<void> _mover(Map<String, dynamic> fila, String estado) async {
@@ -235,11 +248,12 @@ class _PantallaPresupuestosState extends State<PantallaPresupuestos> with Single
     });
   }
 
-  Widget _columnaTablero(String estado) {
+  Widget _columnaTablero(String estado, {required double ancho, bool ultima = false}) {
     final items = _visibles.where((p) => p['estado'] == estado).toList();
     return Container(
-      width: 260,
-      margin: const EdgeInsets.only(right: 12),
+      key: Key('columna_$estado'),
+      width: ancho,
+      margin: EdgeInsets.only(right: ultima ? 0 : 12),
       padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
       decoration: BoxDecoration(color: sonTarjeta.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(14), border: Border.all(color: sonBorde)),
       child: Column(
@@ -291,12 +305,20 @@ class _PantallaPresupuestosState extends State<PantallaPresupuestos> with Single
                 const SizedBox(width: 8),
                 Expanded(child: Tx('Nº ${p['etiqueta']}', style: TextStyle(color: sonLightGreen, fontWeight: FontWeight.bold, fontSize: 12))),
                 PopupMenuButton<String>(
-                  tooltip: tr('Mover'),
+                  key: Key('menu_tablero_${p['id']}'),
+                  tooltip: tr('Opciones'),
                   padding: EdgeInsets.zero,
-                  onSelected: (estado) => _mover(p, estado),
+                  onSelected: (accion) => _accionDeTarjeta(p, accion),
                   itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'editar', child: ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(Icons.edit_outlined, size: 20), title: Tx('Editar'))),
+                    const PopupMenuDivider(),
                     for (final e in estadosPresupuesto.where((e) => e != p['estado']))
                       PopupMenuItem(value: e, child: Tx('Pasar a ${etiquetaDeColumna(e)}')),
+                    const PopupMenuDivider(),
+                    PopupMenuItem(
+                      value: 'eliminar',
+                      child: ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(Icons.delete_outline, size: 20, color: sonRojo), title: Tx('Eliminar', style: TextStyle(color: sonRojo))),
+                    ),
                   ],
                   child: Icon(Icons.more_vert, size: 18, color: sonTextoSuave),
                 ),
@@ -334,10 +356,33 @@ class _PantallaPresupuestosState extends State<PantallaPresupuestos> with Single
         _kpis(),
         const SizedBox(height: 16),
         Expanded(
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [for (final estado in estadosPresupuesto) _columnaTablero(estado)],
-          ),
+          child: LayoutBuilder(builder: (context, caja) {
+            const separacion = 12.0;
+            const anchoMinimo = 220.0;
+            final cantidad = estadosPresupuesto.length;
+            final entran = caja.maxWidth >= cantidad * anchoMinimo + (cantidad - 1) * separacion;
+            if (entran) {
+              final ancho = (caja.maxWidth - (cantidad - 1) * separacion) / cantidad;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < cantidad; i++) _columnaTablero(estadosPresupuesto[i], ancho: ancho, ultima: i == cantidad - 1),
+                ],
+              );
+            }
+            return Scrollbar(
+              controller: _desplazamientoTablero,
+              thumbVisibility: true,
+              child: ListView(
+                controller: _desplazamientoTablero,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(bottom: 14),
+                children: [
+                  for (var i = 0; i < cantidad; i++) _columnaTablero(estadosPresupuesto[i], ancho: anchoMinimo + 20, ultima: i == cantidad - 1),
+                ],
+              ),
+            );
+          }),
         ),
       ],
     );
@@ -440,7 +485,7 @@ class _PantallaPresupuestosState extends State<PantallaPresupuestos> with Single
   }
 }
 
-/// Detalle de un presupuesto que ya se envió: ver, PDF, seguimiento, cambiar estado o crear una versión "act".
+/// Detalle de un presupuesto que ya se envió: ver, PDF, seguimiento, cambiar estado, editar, eliminar o crear una versión "act".
 class _DialogoPresupuesto extends StatefulWidget {
   final int id;
   final VoidCallback alCambiar;
@@ -561,6 +606,20 @@ class _DialogoPresupuestoState extends State<_DialogoPresupuesto> {
     } catch (_) {
       if (mounted) setState(() { _error = mensajeSinConexion; _ocupado = false; });
     }
+  }
+
+  Future<void> _editar() async {
+    final nav = Navigator.of(context);
+    nav.pop();
+    await nav.push<bool>(MaterialPageRoute(builder: (_) => PantallaArmarPresupuesto(presupuestoId: widget.id)));
+    widget.alCambiar();
+  }
+
+  Future<void> _eliminar() async {
+    final eliminado = await eliminarPresupuesto(context, id: widget.id, etiqueta: '${_detalle?['etiqueta'] ?? widget.id}');
+    if (!eliminado || !mounted) return;
+    widget.alCambiar();
+    Navigator.pop(context);
   }
 
   Future<void> _actualizar({required bool repreciar}) async {
@@ -705,6 +764,13 @@ class _DialogoPresupuestoState extends State<_DialogoPresupuesto> {
                   ),
       ),
       actions: [
+        if (d != null)
+          TextButton.icon(
+            key: const Key('detalle_eliminar'),
+            onPressed: _ocupado ? null : _eliminar,
+            icon: Icon(Icons.delete_outline, color: sonRojo),
+            label: Tx('Eliminar', style: TextStyle(color: sonRojo)),
+          ),
         TextButton(onPressed: () => Navigator.pop(context), child: Tx('Cerrar', style: TextStyle(color: sonTextoSuave))),
         if (d != null) TextButton.icon(onPressed: _pdf, icon: const Icon(Icons.picture_as_pdf_outlined), label: const Tx('Ver PDF')),
         if (d != null && d['esUltimaVersion'] == true && !_ocupado)
@@ -718,9 +784,16 @@ class _DialogoPresupuestoState extends State<_DialogoPresupuesto> {
             child: const Padding(padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Tx('Estado')),
           ),
         if (d != null && d['esUltimaVersion'] == true)
-          ElevatedButton(
+          TextButton(
             onPressed: _ocupado ? null : () => _actualizar(repreciar: true),
             child: const Tx('Actualizar (act)'),
+          ),
+        if (d != null && d['editable'] == true)
+          ElevatedButton.icon(
+            key: const Key('detalle_editar'),
+            onPressed: _ocupado ? null : _editar,
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Tx('Editar'),
           ),
       ],
     );

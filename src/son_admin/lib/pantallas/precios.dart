@@ -778,9 +778,10 @@ class _PestanaParametrosState extends State<_PestanaParametros> {
   late final TextEditingController _formaPago = TextEditingController();
   late final TextEditingController _plazo = TextEditingController();
   late final TextEditingController _validez = TextEditingController();
+  late final TextEditingController _observaciones = TextEditingController();
   late final TextEditingController _codigo = TextEditingController();
 
-  List<TextEditingController> get _todos => [_margenMin, _margenIdeal, _iva, _modulo, _proximo, _titulo, _razon, _cuit, _direccion, _telefonos, _ivaCond, _celular, _email, _web, _firmaNombre, _firmaCargo, _firmaEmpresa, _formaPago, _plazo, _validez, _codigo];
+  List<TextEditingController> get _todos => [_margenMin, _margenIdeal, _iva, _modulo, _proximo, _titulo, _razon, _cuit, _direccion, _telefonos, _ivaCond, _celular, _email, _web, _firmaNombre, _firmaCargo, _firmaEmpresa, _formaPago, _plazo, _validez, _observaciones, _codigo];
 
   @override
   void initState() {
@@ -828,6 +829,7 @@ class _PestanaParametrosState extends State<_PestanaParametros> {
       _formaPago.text = '${textos['forma_pago'] ?? ''}';
       _plazo.text = '${textos['plazo_entrega'] ?? ''}';
       _validez.text = '${textos['validez'] ?? ''}';
+      _observaciones.text = '${textos['observaciones'] ?? ''}';
       _codigo.text = '${textos['codigo_formulario'] ?? ''}';
       setState(() { _error = null; _cargando = false; });
     } catch (_) {
@@ -848,7 +850,7 @@ class _PestanaParametrosState extends State<_PestanaParametros> {
         'telefonos': _telefonos.text, 'iva': _ivaCond.text, 'celular': _celular.text, 'email': _email.text, 'web': _web.text,
       },
       'firma': {'nombre': _firmaNombre.text, 'cargo': _firmaCargo.text, 'empresa': _firmaEmpresa.text},
-      'textos': {'forma_pago': _formaPago.text, 'plazo_entrega': _plazo.text, 'validez': _validez.text, 'codigo_formulario': _codigo.text},
+      'textos': {'forma_pago': _formaPago.text, 'plazo_entrega': _plazo.text, 'validez': _validez.text, 'observaciones': _observaciones.text, 'codigo_formulario': _codigo.text},
     });
     try {
       final respuesta = await apiSend('PUT', '/api/comercial/config', cuerpo);
@@ -908,6 +910,7 @@ class _PestanaParametrosState extends State<_PestanaParametros> {
               _campo('Forma de pago', _formaPago),
               _campo('Plazo de entrega', _plazo),
               _campo('Validez de la oferta', _validez, lineas: 2),
+              _campo('Observaciones', _observaciones, lineas: 3),
               _campo('Código del formulario', _codigo),
               if (_error != null) Tx(_error!, style: TextStyle(color: sonRojo, fontWeight: FontWeight.w600)),
             ],

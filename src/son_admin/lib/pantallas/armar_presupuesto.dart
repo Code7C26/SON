@@ -10,6 +10,17 @@ import 'package:son_admin/services/sesion.dart';
 import 'package:son_admin/theme/tema.dart';
 
 import 'package:son_admin/i18n/idioma.dart';
+
+/// Opciones de la planilla "Presupuestador SIMA v 3.0" (se puede escribir cualquier otra).
+const List<String> formasDePagoSugeridas = [
+  'Contra entrega de factura mensual',
+  '100% anticipado',
+  '30% anticipado y saldo contra entrega del informe',
+  'A 15 días de fecha de factura',
+  'A 30 días de fecha de factura',
+];
+const List<String> plazosSugeridos = ['A coordinar', '5 días', '10 días', '15 días', '20 días', '30 días', '40 días', '50 días', '60 días'];
+
 /// Pantalla para armar o editar un presupuesto (borrador).
 class PantallaArmarPresupuesto extends StatefulWidget {
   final int? presupuestoId;
@@ -93,6 +104,8 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
   final _plazo = TextEditingController();
   final _validez = TextEditingController();
   final _focoCliente = FocusNode();
+  final _focoFormaPago = FocusNode();
+  final _focoPlazo = FocusNode();
 
   @override
   void initState() {
@@ -110,6 +123,8 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
       c.dispose();
     }
     _focoCliente.dispose();
+    _focoFormaPago.dispose();
+    _focoPlazo.dispose();
     for (final l in _lineas) {
       l.dispose();
     }
@@ -148,7 +163,45 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
       _formaPago.text = '${textos['forma_pago'] ?? ''}';
       _plazo.text = '${textos['plazo_entrega'] ?? ''}';
       _validez.text = '${textos['validez'] ?? ''}';
+      if (_observaciones.text.trim().isEmpty) _observaciones.text = '${textos['observaciones'] ?? ''}';
     }
+  }
+
+  /// Campo de texto libre que ofrece las opciones de la planilla al tocarlo.
+  Widget _campoConSugerencias({required TextEditingController controlador, required FocusNode foco, required String etiqueta, required List<String> opciones, Key? clave}) {
+    return LayoutBuilder(
+      builder: (context, restricciones) => RawAutocomplete<String>(
+        textEditingController: controlador,
+        focusNode: foco,
+        optionsBuilder: (valor) {
+          final buscado = sinAcentos(valor.text);
+          final coinciden = opciones.where((o) => sinAcentos(o).contains(buscado)).toList();
+          return coinciden.isEmpty || opciones.contains(valor.text) ? opciones : coinciden;
+        },
+        fieldViewBuilder: (context, c, f, alEnviar) => TextField(
+          key: clave,
+          controller: c,
+          focusNode: f,
+          enabled: _editable,
+          decoration: InputDecoration(labelText: tr(etiqueta), suffixIcon: _editable ? const Icon(Icons.arrow_drop_down) : null),
+        ),
+        optionsViewBuilder: (context, alElegir, lista) => Align(
+          alignment: Alignment.topLeft,
+          child: Material(
+            elevation: 4,
+            borderRadius: BorderRadius.circular(16),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: 240, maxWidth: restricciones.maxWidth),
+              child: ListView(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                children: [for (final opcion in lista) ListTile(dense: true, title: Tx(opcion), onTap: () => alElegir(opcion))],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _cargarPresupuesto() async {
@@ -321,10 +374,9 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
           return false;
         }
         _estado = 'Enviado';
-        _editable = false;
       }
       setState(() => _guardando = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Tx(enviar ? 'Presupuesto ${_etiqueta ?? ''} enviado' : 'Borrador guardado')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Tx(enviar ? 'Presupuesto ${_etiqueta ?? ''} enviado' : (_estado == 'Borrador' ? 'Borrador guardado' : 'Cambios guardados'))));
       return true;
     } catch (_) {
       if (mounted) setState(() { _error = mensajeSinConexion; _guardando = false; });
@@ -337,29 +389,8 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
       Navigator.pop(context, false);
       return;
     }
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Tx('Borrar borrador'),
-        content: const Tx('¿Borrar este borrador? No se puede deshacer.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Tx('Cancelar')),
-          ElevatedButton(onPressed: () => Navigator.pop(context, true), child: const Tx('Borrar')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    try {
-      final respuesta = await apiSend('DELETE', '/api/presupuestos/$_id');
-      if (!mounted) return;
-      if (respuesta.statusCode == 200) {
-        Navigator.pop(context, true);
-      } else {
-        setState(() => _error = mensajeError(respuesta, 'No se pudo borrar'));
-      }
-    } catch (_) {
-      if (mounted) setState(() => _error = mensajeSinConexion);
-    }
+    final eliminado = await eliminarPresupuesto(context, id: _id!, etiqueta: _etiqueta ?? '$_id');
+    if (eliminado && mounted) Navigator.pop(context, true);
   }
 
   Widget _lineaWidget(_Linea linea, int i) {
@@ -522,9 +553,25 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
         ),
         actions: [
           if (_id != null) TextButton.icon(onPressed: () => abrirInforme('$apiBaseUrl/api/presupuestos/$_id/pdf?token=${SesionAdmin.token}'), icon: const Icon(Icons.picture_as_pdf_outlined), label: const Tx('PDF')),
-          if (_editable && _id != null) TextButton(onPressed: _guardando ? null : _borrar, child: const Tx('Borrar')),
-          if (_editable) TextButton(onPressed: _guardando ? null : () async { if (await _guardar() && context.mounted) Navigator.pop(context, true); }, child: const Tx('Guardar borrador')),
-          if (_editable)
+          if (_id != null)
+            TextButton.icon(
+              key: const Key('eliminar_presupuesto'),
+              onPressed: _guardando ? null : _borrar,
+              icon: Icon(Icons.delete_outline, color: sonRojo),
+              label: Tx('Eliminar', style: TextStyle(color: sonRojo)),
+            ),
+          // Uno ya enviado (o aceptado, rechazado...) se corrige sin cambiarle el estado.
+          if (_editable && _estado != 'Borrador')
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: ElevatedButton(
+                key: const Key('guardar_cambios'),
+                onPressed: _guardando ? null : () async { if (await _guardar() && context.mounted) Navigator.pop(context, true); },
+                child: const Tx('Guardar cambios'),
+              ),
+            ),
+          if (_editable && _estado == 'Borrador') TextButton(onPressed: _guardando ? null : () async { if (await _guardar() && context.mounted) Navigator.pop(context, true); }, child: const Tx('Guardar borrador')),
+          if (_editable && _estado == 'Borrador')
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: ElevatedButton(
@@ -546,7 +593,7 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
                     child: ListView(
                       children: [
                         if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Tx(_error!, style: TextStyle(color: sonRojo, fontWeight: FontWeight.w600))),
-                        if (!_editable) Padding(padding: const EdgeInsets.only(bottom: 12), child: EtiquetaEstado(texto: 'Estado: $_estado. Para cambiarlo, creá una versión actualizada ("act") desde la lista.', color: sonAzul)),
+                        if (!_editable) Padding(padding: const EdgeInsets.only(bottom: 12), child: EtiquetaEstado(texto: 'Versión anterior: solo lectura', color: sonAzul)),
                         Wrap(
                           spacing: 12,
                           runSpacing: 12,
@@ -604,9 +651,9 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
                         TextField(controller: _referencia, enabled: _editable, decoration: InputDecoration(labelText: tr('Valor de referencia (cómo se actualiza el precio)'))),
                         const SizedBox(height: 10),
                         Row(children: [
-                          Expanded(child: TextField(controller: _formaPago, enabled: _editable, decoration: InputDecoration(labelText: tr('Forma de pago')))),
+                          Expanded(child: _campoConSugerencias(controlador: _formaPago, foco: _focoFormaPago, etiqueta: 'Forma de pago', opciones: formasDePagoSugeridas, clave: const Key('campo_forma_pago'))),
                           const SizedBox(width: 10),
-                          Expanded(child: TextField(controller: _plazo, enabled: _editable, decoration: InputDecoration(labelText: tr('Plazo de entrega')))),
+                          Expanded(child: _campoConSugerencias(controlador: _plazo, foco: _focoPlazo, etiqueta: 'Plazo de entrega', opciones: plazosSugeridos, clave: const Key('campo_plazo'))),
                         ]),
                         const SizedBox(height: 10),
                         TextField(controller: _validez, enabled: _editable, maxLines: 2, decoration: InputDecoration(labelText: tr('Validez de la oferta'))),
@@ -628,6 +675,39 @@ Future<bool> armarPresupuesto(BuildContext context, {int? id, List<Map<String, d
     MaterialPageRoute(builder: (_) => PantallaArmarPresupuesto(presupuestoId: id, notas: notas)),
   );
   return cambiado == true;
+}
+
+/// Pide confirmación y elimina un presupuesto, en cualquier estado. Devuelve true si se eliminó.
+Future<bool> eliminarPresupuesto(BuildContext context, {required int id, required String etiqueta}) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (contexto) => AlertDialog(
+      title: const Tx('Eliminar presupuesto'),
+      content: Tx('¿Eliminar el presupuesto Nº $etiqueta? No se puede deshacer.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(contexto, false), child: const Tx('Cancelar')),
+        ElevatedButton(
+          key: const Key('confirmar_eliminar_presupuesto'),
+          style: ElevatedButton.styleFrom(backgroundColor: sonRojo, foregroundColor: Colors.white),
+          onPressed: () => Navigator.pop(contexto, true),
+          child: const Tx('Eliminar'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return false;
+  try {
+    final respuesta = await apiSend('DELETE', '/api/presupuestos/$id');
+    if (!context.mounted) return false;
+    if (respuesta.statusCode == 200) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Tx('Presupuesto Nº $etiqueta eliminado')));
+      return true;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Tx(mensajeError(respuesta, 'No se pudo eliminar'))));
+  } catch (_) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Tx(mensajeSinConexion)));
+  }
+  return false;
 }
 
 class _DialogoElegirTarifa extends StatefulWidget {
