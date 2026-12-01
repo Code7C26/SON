@@ -32,14 +32,32 @@ class PantallaArmarPresupuesto extends StatefulWidget {
   State<PantallaArmarPresupuesto> createState() => _PantallaArmarPresupuestoState();
 }
 
+/// Un costo interno de un ítem (hora técnico, hotel, viáticos...) con su monto en pesos.
+class _ParteCosto {
+  final int? costoId;
+  final String concepto;
+  final monto = TextEditingController();
+
+  /// Presupuestos viejos guardaban horas sin valor: se conservan tal cual hasta que se escriba un monto.
+  num? cantidadVieja;
+
+  _ParteCosto({this.costoId, this.concepto = ''});
+
+  Map<String, dynamic>? aCuerpo() {
+    final pesos = numeroDePersona(monto.text);
+    if (pesos != null) return {'costoId': costoId, 'concepto': concepto, 'cantidad': 1, 'costoUnitario': pesos};
+    if (cantidadVieja != null && costoId != null) return {'costoId': costoId, 'cantidad': cantidadVieja};
+    return null;
+  }
+}
+
 class _Linea {
   int? tarifaId;
   String? tarifaNombre;
-  int? costoId;
+  final List<_ParteCosto> costos = [];
   final descripcion = TextEditingController();
   final cantidad = TextEditingController(text: '1');
   final precio = TextEditingController();
-  final horas = TextEditingController();
   final alcance = TextEditingController();
   String periodicidad = 'mensual';
   final cuotas = TextEditingController();
@@ -49,9 +67,11 @@ class _Linea {
     descripcion.dispose();
     cantidad.dispose();
     precio.dispose();
-    horas.dispose();
     alcance.dispose();
     cuotas.dispose();
+    for (final p in costos) {
+      p.monto.dispose();
+    }
   }
 
   Map<String, dynamic> aCuerpo() {
@@ -69,10 +89,8 @@ class _Linea {
       final n = int.tryParse(cuotas.text.trim());
       if (n != null && n >= 2) cuerpo['prorratearMeses'] = n;
     }
-    final horasN = numeroDePersona(horas.text);
-    if (costoId != null && horasN != null) {
-      cuerpo['costeo'] = [{'costoId': costoId, 'cantidad': horasN}];
-    }
+    final costeo = [for (final p in costos) p.aCuerpo()].whereType<Map<String, dynamic>>().toList();
+    if (costeo.isNotEmpty) cuerpo['costeo'] = costeo;
     return cuerpo;
   }
 }
@@ -237,11 +255,17 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
       linea.periodicidad = '${mapa['periodicidad'] ?? 'mensual'}';
       if (mapa['prorratearMeses'] != null) linea.cuotas.text = '${mapa['prorratearMeses']}';
       linea.bonificable = mapa['bonificable'] != false;
-      final costeo = (mapa['costeo'] as List? ?? []);
-      if (costeo.isNotEmpty) {
-        final parte = Map<String, dynamic>.from(costeo.first as Map);
-        linea.costoId = (parte['costoId'] as num?)?.toInt();
-        linea.horas.text = '${parte['cantidad'] ?? ''}';
+      for (final p in (mapa['costeo'] as List? ?? [])) {
+        final parte = Map<String, dynamic>.from(p as Map);
+        final costo = _ParteCosto(costoId: (parte['costoId'] as num?)?.toInt(), concepto: '${parte['concepto'] ?? ''}');
+        final cant = parte['cantidad'] as num?;
+        final unitario = parte['costoUnitario'] as num?;
+        if (unitario != null) {
+          costo.monto.text = '${((cant ?? 1) * unitario).round()}';
+        } else {
+          costo.cantidadVieja = cant;
+        }
+        linea.costos.add(costo);
       }
       _escuchar(linea);
       _lineas.add(linea);
@@ -266,9 +290,30 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
   }
 
   void _escuchar(_Linea linea) {
-    for (final c in [linea.descripcion, linea.cantidad, linea.precio, linea.horas, linea.alcance, linea.cuotas]) {
+    for (final c in [linea.descripcion, linea.cantidad, linea.precio, linea.alcance, linea.cuotas, for (final p in linea.costos) p.monto]) {
       c.addListener(_programarCalculo);
     }
+  }
+
+  void _agregarCosto(_Linea linea, Map<String, dynamic> costo) {
+    final parte = _ParteCosto(costoId: (costo['id'] as num).toInt(), concepto: '${costo['concepto']}');
+    parte.monto.addListener(_programarCalculo);
+    setState(() => linea.costos.add(parte));
+  }
+
+  void _sacarCosto(_Linea linea, _ParteCosto parte) {
+    setState(() => linea.costos.remove(parte));
+    // El campo todavía está en pantalla hasta el próximo cuadro: se libera después.
+    WidgetsBinding.instance.addPostFrameCallback((_) => parte.monto.dispose());
+    _programarCalculo();
+  }
+
+  String _nombreDeCosto(_ParteCosto parte) {
+    if (parte.concepto.isNotEmpty) return parte.concepto;
+    for (final c in _costos) {
+      if ((c['id'] as num).toInt() == parte.costoId) return '${c['concepto']}';
+    }
+    return tr('Costo');
   }
 
   void _agregarLinea() {
@@ -472,28 +517,52 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
                   _programarCalculo();
                 },
               ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 200,
-                child: DropdownButtonFormField<int?>(
-                  initialValue: linea.costoId,
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: tr('Costo interno'), isDense: true),
-                  items: [
-                    const DropdownMenuItem<int?>(value: null, child: Tx('Sin costo')),
-                    for (final c in _costos) DropdownMenuItem<int?>(value: (c['id'] as num).toInt(), child: Tx('${c['concepto']}', overflow: TextOverflow.ellipsis)),
-                  ],
-                  onChanged: !_editable ? null : (v) {
-                    setState(() => linea.costoId = v);
-                    _programarCalculo();
-                  },
-                ),
-              ),
-              const SizedBox(width: 10),
-              SizedBox(width: 110, child: TextField(controller: linea.horas, enabled: _editable, decoration: InputDecoration(labelText: tr('Cant. costo')))),
               const Spacer(),
               if (lineaCalc != null)
                 Tx(pesos(lineaCalc['neto'] as num?), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final parte in linea.costos)
+                SizedBox(
+                  key: ObjectKey(parte),
+                  width: 210,
+                  child: TextField(
+                    controller: parte.monto,
+                    enabled: _editable,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: _nombreDeCosto(parte),
+                      prefixText: '\$ ',
+                      hintText: parte.cantidadVieja == null ? null : tr('${parte.cantidadVieja} u. (tabla)'),
+                      isDense: true,
+                      suffixIcon: !_editable
+                          ? null
+                          : IconButton(tooltip: tr('Sacar costo'), icon: Icon(Icons.close, size: 16, color: sonTextoSuave), onPressed: () => _sacarCosto(linea, parte)),
+                    ),
+                  ),
+                ),
+              if (_editable)
+                Builder(builder: (context) {
+                  final elegidos = {for (final p in linea.costos) p.costoId};
+                  final libres = _costos.where((c) => !elegidos.contains((c['id'] as num).toInt())).toList();
+                  return PopupMenuButton<Map<String, dynamic>>(
+                    tooltip: tr('Agregar costo'),
+                    enabled: libres.isNotEmpty,
+                    onSelected: (c) => _agregarCosto(linea, c),
+                    itemBuilder: (context) => [for (final c in libres) PopupMenuItem(value: c, child: Tx('${c['concepto']}'))],
+                    child: const Chip(
+                      avatar: Icon(Icons.add, size: 18),
+                      label: Tx('Costo interno'),
+                      shape: StadiumBorder(),
+                    ),
+                  );
+                }),
             ],
           ),
         ],
