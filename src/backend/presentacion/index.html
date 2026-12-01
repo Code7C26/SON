@@ -388,10 +388,16 @@
       .composicion { margin: 24px 24px 32px 32px; }
     }
     @media (max-width: 760px) {
-      nav { display: none; position: absolute; top: calc(100% + 8px); left: 0; right: 0; flex-direction: column; align-items: stretch; padding: 8px; border-radius: 24px; background: var(--blanco); border: 1px solid var(--linea); box-shadow: var(--sombra-alta); }
-      nav.abierta { display: flex; }
-      nav a.solo-movil { display: block; }
-      nav a.enlace { padding: 14px 16px; }
+      /* Solo el menú de arriba (#nav) se vuelve desplegable; el del pie queda en su lugar */
+      #nav { display: none; position: absolute; top: calc(100% + 8px); left: 0; right: 0; flex-direction: column; align-items: stretch; padding: 8px; border-radius: 24px; background: var(--blanco); border: 1px solid var(--linea); box-shadow: var(--sombra-alta); }
+      #nav.abierta { display: flex; }
+      #nav a.solo-movil { display: block; }
+      #nav a.enlace { padding: 14px 16px; color: var(--tinta); }
+      /* Que el contenido no asome por encima de la barra al bajar */
+      header { top: 0; padding: 8px 0 12px; background: linear-gradient(180deg, var(--fondo) 55%, rgba(244, 244, 244, 0)); }
+      .barra { background: rgba(255, 255, 255, 0.92); }
+      .pie nav { flex-wrap: wrap; margin: 0 -14px; }
+      .pie nav a { display: inline-flex; align-items: center; min-height: 44px; }
       .menu { display: grid; place-items: center; }
       .ingresar { display: none; }
       .acciones-nav .boton { padding: 0 18px; }
