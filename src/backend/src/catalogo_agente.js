@@ -1,9 +1,10 @@
-// El servidor en la nube no ve el disco de la empresa. El agente le cuenta qué carpetas y PDFs hay
+// El servidor en la nube no ve el disco de la empresa. El agente le cuenta qué carpetas y archivos hay
 // ("catálogo") y, cuando alguien abre un PDF que solo está en el disco, el servidor se lo pide al
 // agente y espera a que lo suba.
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { rutaRelativaValida } = require('./informes');
 
 const RUTA_STORAGE = process.env.STORAGE_DIR || path.join(__dirname, '..', 'storage');
 const RUTA_CATALOGO = path.join(RUTA_STORAGE, 'catalogo-agente.json');
@@ -12,7 +13,7 @@ const RUTA_CACHE = path.join(RUTA_STORAGE, 'cache-agente');
 const MAX_CARPETAS = 5000;
 const MAX_ARCHIVOS_POR_CARPETA = 20000;
 const MAX_NOMBRE = 255;
-const MAX_PDF_BYTES = 60 * 1024 * 1024;
+const MAX_ARCHIVO_BYTES = 60 * 1024 * 1024;
 const CACHE_MS = 15 * 60 * 1000;
 
 function normalizar(nombre) {
@@ -46,8 +47,9 @@ function guardarCatalogo(carpetas) {
     const limpias = [];
     for (const carpeta of carpetas) {
         if (!carpeta || !nombreValido(carpeta.nombre) || !Array.isArray(carpeta.archivos)) continue;
+        // Todos los archivos (también los de subcarpetas, como "Fotos/foto1.jpg"), no solo los PDF.
         const archivos = carpeta.archivos
-            .filter((nombre) => nombreValido(nombre) && nombre.toLowerCase().endsWith('.pdf'))
+            .filter((nombre) => typeof nombre === 'string' && rutaRelativaValida(nombre))
             .slice(0, MAX_ARCHIVOS_POR_CARPETA);
         limpias.push({ nombre: carpeta.nombre, archivos });
     }
@@ -103,11 +105,11 @@ function archivosUnidos(clave, grupoLocal) {
     return [...archivos.values()].sort((a, b) => b.nombre.localeCompare(a.nombre));
 }
 
-// ¿Está ese PDF en el catálogo? Devuelve los nombres reales para pedírselos al agente.
+// ¿Está ese archivo en el catálogo? Devuelve los nombres reales para pedírselos al agente.
 function buscarEnCatalogo(clave, archivo) {
     const carpeta = carpetaDelCatalogo(clave);
-    const nombre = path.basename(String(archivo || ''));
-    if (!carpeta || !carpeta.archivos.includes(nombre)) return null;
+    const nombre = String(archivo || '');
+    if (!carpeta || !rutaRelativaValida(nombre) || !carpeta.archivos.includes(nombre)) return null;
     return { carpeta: carpeta.nombre, archivo: nombre };
 }
 
@@ -132,10 +134,11 @@ function pedidosPendientes() {
 function recibirArchivo(id, contenido) {
     const pedido = pedidos.get(id);
     if (!pedido || pedido.ruta) return 'desconocido';
-    if (!Buffer.isBuffer(contenido) || contenido.length === 0 || contenido.length > MAX_PDF_BYTES) return 'tamano';
-    if (contenido.slice(0, 4).toString() !== '%PDF') return 'formato';
+    if (!Buffer.isBuffer(contenido) || contenido.length === 0 || contenido.length > MAX_ARCHIVO_BYTES) return 'tamano';
+    const extension = path.extname(pedido.archivo).toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 10);
+    if (extension === '.pdf' && contenido.slice(0, 4).toString() !== '%PDF') return 'formato';
     fs.mkdirSync(RUTA_CACHE, { recursive: true });
-    const ruta = path.join(RUTA_CACHE, `${id}.pdf`);
+    const ruta = path.join(RUTA_CACHE, `${id}${extension}`);
     fs.writeFileSync(ruta, contenido);
     pedido.ruta = ruta;
     return 'ok';

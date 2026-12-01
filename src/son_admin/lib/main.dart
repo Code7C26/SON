@@ -2593,6 +2593,20 @@ class _PantallaInformesState extends State<PantallaInformes> {
     return ' hace ${minutos ~/ (60 * 24)} días';
   }
 
+  /// Ícono según el tipo de archivo de la carpeta del cliente.
+  Widget iconoDeArchivo(String nombre) {
+    final punto = nombre.lastIndexOf('.');
+    final extension = punto < 0 ? '' : nombre.substring(punto + 1).toLowerCase();
+    if (extension == 'pdf') return Icon(Icons.picture_as_pdf, color: sonRojo);
+    if (const ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'heic', 'tif', 'tiff'].contains(extension)) return Icon(Icons.image_outlined, color: sonAmbar);
+    if (const ['doc', 'docx', 'odt', 'rtf', 'txt'].contains(extension)) return Icon(Icons.description_outlined, color: sonTexto);
+    if (const ['xls', 'xlsx', 'xlsm', 'csv', 'ods'].contains(extension)) return Icon(Icons.table_chart_outlined, color: sonTexto);
+    if (const ['dwg', 'dxf'].contains(extension)) return Icon(Icons.architecture_outlined, color: sonTexto);
+    if (const ['zip', 'rar', '7z'].contains(extension)) return Icon(Icons.folder_zip_outlined, color: sonTextoSuave);
+    if (const ['mp4', 'mov', 'avi'].contains(extension)) return Icon(Icons.movie_outlined, color: sonTextoSuave);
+    return Icon(Icons.insert_drive_file_outlined, color: sonTextoSuave);
+  }
+
   void _verPendientes() {
     showDialog(
       context: context,
@@ -2663,31 +2677,40 @@ class _PantallaInformesState extends State<PantallaInformes> {
         return AlertDialog(
           title: Tx(carpeta['empresa'] ?? 'Informes', style: TextStyle(color: sonTexto, fontWeight: FontWeight.bold)),
           content: SizedBox(
-            width: 420,
+            width: 480,
             child: archivos.isEmpty
-                ? const Tx('Esta carpeta no tiene PDFs.')
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: archivos.map((archivo) {
-                      final nombre = '${archivo['nombre']}';
-                      return ListTile(
-                        leading: Icon(Icons.picture_as_pdf, color: sonRojo),
-                        title: Tx(nombre),
-                        subtitle: archivo['entregado'] == false
-                            ? Tx('En espera de llegar a la carpeta del cliente', style: TextStyle(color: sonAmbar, fontSize: 12))
-                            : null,
-                        trailing: const Icon(Icons.open_in_new),
-                        onTap: () {
-                          final url = '$apiBaseUrl/api/informes/archivo/${Uri.encodeComponent('${carpeta['carpeta']}')}/${Uri.encodeComponent(nombre)}?token=${SesionAdmin.token}';
-                          if (_modoAgente && archivo['entregado'] != false) {
-                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                              content: Tx('Buscando el informe en el disco de la empresa… puede tardar unos segundos.'),
-                            ));
-                          }
-                          abrirInforme(url);
-                        },
-                      );
-                    }).toList(),
+                ? const Tx('Esta carpeta está vacía.')
+                // Todo lo que hay en la carpeta del cliente (también lo de sus subcarpetas), con desplazamiento.
+                : ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.6),
+                    child: ListView.builder(
+                      key: const Key('archivos_carpeta'),
+                      shrinkWrap: true,
+                      itemCount: archivos.length,
+                      itemBuilder: (context, i) {
+                        final archivo = archivos[i] as Map;
+                        final ruta = '${archivo['nombre']}';
+                        final partes = ruta.split('/');
+                        final subcarpeta = partes.length > 1 ? partes.sublist(0, partes.length - 1).join(' / ') : '';
+                        return ListTile(
+                          leading: iconoDeArchivo(ruta),
+                          title: Tx(partes.last),
+                          subtitle: archivo['entregado'] == false
+                              ? Tx('En espera de llegar a la carpeta del cliente', style: TextStyle(color: sonAmbar, fontSize: 12))
+                              : (subcarpeta.isEmpty ? null : Tx(subcarpeta, style: TextStyle(color: sonTextoSuave, fontSize: 12))),
+                          trailing: const Icon(Icons.open_in_new),
+                          onTap: () {
+                            final url = '$apiBaseUrl/api/informes/archivo/${Uri.encodeComponent('${carpeta['carpeta']}')}/${Uri.encodeComponent(ruta)}?token=${SesionAdmin.token}';
+                            if (_modoAgente && archivo['entregado'] != false) {
+                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                                content: Tx('Buscando el archivo en el disco de la empresa… puede tardar unos segundos.'),
+                              ));
+                            }
+                            abrirInforme(url);
+                          },
+                        );
+                      },
+                    ),
                   ),
           ),
           actions: [
@@ -2791,7 +2814,7 @@ class _PantallaInformesState extends State<PantallaInformes> {
                               Positioned.fill(
                                 child: InkWell(
                                   onTap: () => _abrirCarpeta(carpeta),
-                                  child: _carpetaEmpresa(carpeta['empresa'], '${carpeta['cantidad']} informes'),
+                                  child: _carpetaEmpresa(carpeta['empresa'], '${carpeta['cantidad']} ${carpeta['cantidad'] == 1 ? 'archivo' : 'archivos'}'),
                                 ),
                               ),
                               Positioned(

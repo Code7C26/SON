@@ -12,7 +12,7 @@ const {
 } = require('./src/auth');
 const crypto = require('crypto');
 const {
-    resolverDirectorio, carpetaSegura, archivoSeguro, carpetaDisponible, prepararAlmacenLocal,
+    resolverDirectorio, carpetaSegura, archivoSeguro, archivoDeCarpeta, listarArchivos, carpetaDisponible, prepararAlmacenLocal,
     listarPendientes, entregarPendientes, catalogoLocal, confirmarEntrega, normalizarNombre,
     RUTA_PENDIENTES, RUTA_ENVIADOS,
 } = require('./src/informes');
@@ -1016,19 +1016,20 @@ app.get('/api/agente/programa', exigirAgente, (req, res) => {
     res.download(ruta, NOMBRE_INSTALADOR);
 });
 
-// El agente cuenta qué carpetas y PDFs hay en el disco de la empresa (para que el panel los muestre).
+// El agente cuenta qué carpetas y archivos hay en el disco de la empresa (para que el panel los muestre).
 app.post('/api/agente/catalogo', exigirAgente, (req, res) => {
     const guardadas = guardarCatalogo(req.body && req.body.carpetas);
     if (guardadas === null) return res.status(400).json({ error: 'Catálogo inválido' });
     res.json({ ok: true, carpetas: guardadas });
 });
 
-// Pedidos de PDFs que solo están en el disco de la empresa: el agente los consulta y los sube.
+// Pedidos de archivos que solo están en el disco de la empresa: el agente los consulta y los sube.
 app.get('/api/agente/solicitudes', exigirAgente, (req, res) => {
     res.json(pedidosPendientes());
 });
 
-app.post('/api/agente/archivo/:id', exigirAgente, express.raw({ type: 'application/pdf', limit: '60mb' }), (req, res) => {
+// Acepta cualquier tipo de archivo (los agentes viejos mandan "application/pdf"; los nuevos, cualquier archivo).
+app.post('/api/agente/archivo/:id', exigirAgente, express.raw({ type: () => true, limit: '60mb' }), (req, res) => {
     const resultado = recibirArchivo(req.params.id, req.body);
     if (resultado === 'ok') return res.json({ ok: true });
     const mensajes = { desconocido: 'Ese pedido no existe o ya se cumplió', tamano: 'Tamaño de archivo inválido', formato: 'El archivo no es un PDF' };
@@ -1209,7 +1210,7 @@ app.get('/api/informes/carpetas', usuarioDelPanel, async (req, res) => {
             .filter((entrada) => entrada.isDirectory())
             .map((entrada) => {
                 const ruta = path.join(RUTA_INFORMES, entrada.name);
-                const cantidad = fs.readdirSync(ruta).filter((archivo) => archivo.toLowerCase().endsWith('.pdf')).length;
+                const cantidad = listarArchivos(ruta).length;
                 return { empresa: entrada.name.replace(/_/g, ' '), carpeta: entrada.name, cantidad };
             });
         res.json(carpetas);
@@ -1227,8 +1228,9 @@ app.get('/api/informes/carpetas/:carpeta', usuarioDelPanel, async (req, res) => 
     if (!(await carpetaDisponible(RUTA_INFORMES))) return res.status(503).json({ error: MENSAJE_SIN_SERVIDOR });
     const dir = carpetaSegura(RUTA_INFORMES, req.params.carpeta);
     if (!dir || !fs.existsSync(dir)) return res.json([]);
-    const archivos = fs.readdirSync(dir)
-        .filter((archivo) => archivo.toLowerCase().endsWith('.pdf'))
+    // Todo lo que hay en la carpeta del cliente (también subcarpetas), no solo los PDF.
+    const archivos = listarArchivos(dir)
+        .sort((a, b) => b.localeCompare(a))
         .map((archivo) => ({ nombre: archivo }));
     res.json(archivos);
 });
@@ -1237,7 +1239,8 @@ app.get('/api/informes/archivo/:carpeta/:archivo', usuarioDelPanel, async (req, 
     if (MODO_AGENTE) {
         const clave = normalizarNombre(req.params.carpeta);
         const grupo = catalogoLocal().get(clave);
-        const nombre = path.basename(String(req.params.archivo || ''));
+        // Puede ser un archivo de una subcarpeta: "Fotos/foto1.jpg".
+        const nombre = String(req.params.archivo || '');
         // 1) Si el servidor tiene el PDF (informes recientes), se entrega directo.
         const archivo = grupo && grupo.archivos.find((item) => item.nombre === nombre);
         if (archivo) return res.download(archivo.ruta);
@@ -1245,17 +1248,17 @@ app.get('/api/informes/archivo/:carpeta/:archivo', usuarioDelPanel, async (req, 
         const enDisco = buscarEnCatalogo(clave, nombre);
         if (!enDisco) return res.status(404).json({ error: 'Archivo no encontrado' });
         if (Date.now() - agenteVistoEn > AGENTE_ACTIVO_MS) {
-            return res.status(503).json({ error: 'Este informe está en el disco de la empresa y el agente de la oficina no está conectado ahora. Probá cuando la PC del agente esté prendida.' });
+            return res.status(503).json({ error: 'Este archivo está en el disco de la empresa y el agente de la oficina no está conectado ahora. Probá cuando la PC del agente esté prendida.' });
         }
         const id = pedirArchivo(enDisco.carpeta, enDisco.archivo);
         const resultado = await esperarArchivo(id, ESPERA_ARCHIVO_MS);
-        if (resultado.ruta) return res.download(resultado.ruta, enDisco.archivo);
+        if (resultado.ruta) return res.download(resultado.ruta, enDisco.archivo.split('/').pop());
         if (resultado.agotado) return res.status(504).json({ error: 'El agente de la oficina no respondió a tiempo. Probá de nuevo en un minuto.' });
         return res.status(502).json({ error: resultado.error });
     }
     if (!(await carpetaDisponible(RUTA_INFORMES))) return res.status(503).json({ error: MENSAJE_SIN_SERVIDOR });
-    const destino = archivoSeguro(RUTA_INFORMES, req.params.carpeta, req.params.archivo);
-    if (!destino || !fs.existsSync(destino)) return res.status(404).json({ error: 'Archivo no encontrado' });
+    const destino = archivoDeCarpeta(RUTA_INFORMES, req.params.carpeta, req.params.archivo);
+    if (!destino || !fs.existsSync(destino) || !fs.statSync(destino).isFile()) return res.status(404).json({ error: 'Archivo no encontrado' });
     res.download(destino);
 });
 

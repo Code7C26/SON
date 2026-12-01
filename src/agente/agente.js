@@ -198,6 +198,60 @@ function carpetaSegura(base, nombre) {
     return destino;
 }
 
+// --- Todo lo que hay en la carpeta de un cliente (no solo los PDF) ---
+// Mismas reglas que el servidor (backend/src/informes.js): los archivos de subcarpetas se nombran
+// con su ruta relativa separada con "/" (ej. "Fotos/foto1.jpg").
+const PROFUNDIDAD_MAXIMA = 5;
+const MAX_ARCHIVOS_POR_CARPETA = 20000;
+const ARCHIVOS_DEL_SISTEMA = /^(desktop\.ini|thumbs\.db|\.ds_store)$/i;
+
+function archivoVisible(nombre) {
+    const texto = String(nombre || '');
+    return texto.length > 0 && !texto.startsWith('.') && !texto.startsWith('~$') && !ARCHIVOS_DEL_SISTEMA.test(texto);
+}
+
+function rutaRelativaValida(relativa) {
+    const texto = String(relativa || '');
+    if (!texto || texto.length > 1024) return false;
+    const partes = texto.split('/');
+    return partes.length <= PROFUNDIDAD_MAXIMA + 1
+        && partes.every((parte) => parte && parte !== '.' && parte !== '..' && parte.length <= 255 && !/[\\:\u0000]/.test(parte))
+        && archivoVisible(partes[partes.length - 1]);
+}
+
+async function listarArchivos(dir) {
+    const resultado = [];
+    async function recorrer(actual, prefijo, nivel) {
+        let entradas = [];
+        try {
+            entradas = await fs.promises.readdir(actual, { withFileTypes: true });
+        } catch (_) {
+            return;
+        }
+        for (const entrada of entradas) {
+            if (resultado.length >= MAX_ARCHIVOS_POR_CARPETA || !archivoVisible(entrada.name)) continue;
+            const relativa = prefijo ? `${prefijo}/${entrada.name}` : entrada.name;
+            if (entrada.isDirectory()) {
+                if (nivel < PROFUNDIDAD_MAXIMA) await recorrer(path.join(actual, entrada.name), relativa, nivel + 1);
+            } else if (entrada.isFile() && rutaRelativaValida(relativa)) {
+                resultado.push(relativa);
+            }
+        }
+    }
+    await recorrer(dir, '', 0);
+    return resultado;
+}
+
+// Un archivo cualquiera (o de una subcarpeta) dentro de la carpeta del cliente.
+function archivoDeCarpeta(base, cliente, relativa) {
+    const dir = carpetaSegura(base, cliente);
+    if (!dir || !rutaRelativaValida(relativa)) return null;
+    const destino = path.resolve(dir, ...String(relativa).split('/'));
+    const relativo = path.relative(dir, destino);
+    if (relativo === '' || relativo.startsWith('..') || path.isAbsolute(relativo)) return null;
+    return destino;
+}
+
 // Usa la carpeta que ya existe para ese cliente (sin importar mayúsculas, tildes o guiones bajos).
 function buscarCarpetaCliente(base, cliente) {
     const objetivo = normalizarNombre(cliente);
@@ -428,7 +482,7 @@ function crearAgente({ url, token, carpeta }) {
         setTimeout(bucle, CADA_MS);
     }
 
-    // --- Catálogo: le cuenta al servidor qué carpetas y PDFs hay en el disco de la empresa,
+    // --- Catálogo: le cuenta al servidor qué carpetas y archivos hay en el disco de la empresa,
     // así el panel las muestra aunque el servidor esté en la nube.
     let ultimoCatalogo = '';
     let ultimoEnvioCatalogo = 0;
@@ -443,8 +497,8 @@ function crearAgente({ url, token, carpeta }) {
             while (indice < directorios.length) {
                 const directorio = directorios[indice++];
                 try {
-                    const nombres = await fs.promises.readdir(path.join(carpeta, directorio.name));
-                    carpetas.push({ nombre: directorio.name, archivos: nombres.filter((nombre) => nombre.toLowerCase().endsWith('.pdf')) });
+                    // Todos los archivos de la carpeta del cliente y de sus subcarpetas, no solo los PDF.
+                    carpetas.push({ nombre: directorio.name, archivos: await listarArchivos(path.join(carpeta, directorio.name)) });
                 } catch (_) {}
             }
         }
@@ -479,22 +533,21 @@ function crearAgente({ url, token, carpeta }) {
         }
     }
 
-    // --- Pedidos de PDFs: cuando alguien abre en el panel un informe viejo (que solo está en el
-    // disco), el servidor se lo pide al agente y el agente lo sube.
+    // --- Pedidos de archivos: cuando alguien abre en el panel un archivo que solo está en el
+    // disco, el servidor se lo pide al agente y el agente lo sube.
     let atendiendo = false;
 
     async function subirArchivo({ id, carpeta: cliente, archivo }) {
         if (!(await carpetaDisponible(carpeta))) throw new Error('El disco de la empresa no está disponible en este momento');
-        const dir = carpetaSegura(carpeta, cliente);
-        const nombre = path.basename(String(archivo || ''));
-        if (!dir || !nombre.toLowerCase().endsWith('.pdf')) throw new Error('Pedido inválido');
-        const ruta = path.join(dir, nombre);
-        if (!fs.existsSync(ruta)) throw new Error('El archivo ya no está en la carpeta del cliente');
-        if (fs.statSync(ruta).size > 55 * 1024 * 1024) throw new Error('El PDF pesa más de 55 MB y no se puede abrir desde el panel');
+        const nombre = String(archivo || '');
+        const ruta = archivoDeCarpeta(carpeta, cliente, nombre);
+        if (!ruta) throw new Error('Pedido inválido');
+        if (!fs.existsSync(ruta) || !fs.statSync(ruta).isFile()) throw new Error('El archivo ya no está en la carpeta del cliente');
+        if (fs.statSync(ruta).size > 55 * 1024 * 1024) throw new Error('El archivo pesa más de 55 MB y no se puede abrir desde el panel');
         const contenido = await fs.promises.readFile(ruta);
         const respuesta = await pedir(`/api/agente/archivo/${id}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/pdf' },
+            headers: { 'Content-Type': 'application/octet-stream' },
             body: contenido,
         });
         if (!respuesta.ok) throw new Error(`el servidor respondió ${respuesta.status}`);

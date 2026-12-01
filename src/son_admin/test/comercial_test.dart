@@ -150,6 +150,14 @@ class _Servidor {
     // Solo los nombres de los clientes (para sugerirlos al crear una orden): lo pueden pedir los dos tipos de usuario.
     if (ruta == '/api/clientes/nombres') return _ok([for (final c in clientes) {'id': c['id'], 'razon_social': c['razon_social']}]);
     if (ruta == '/api/clientes' && metodo == 'GET') return _ok(clientes);
+    if (ruta == '/api/informes/estado') return _ok({'modo': 'agente', 'servidorDisponible': true, 'pendientes': const [], 'catalogoEn': null});
+    if (ruta == '/api/informes/carpetas/ACERBON_SRL' && metodo == 'GET') {
+      return _ok([
+        {'nombre': 'Presupuesto firmado.docx'},
+        {'nombre': 'Informe 2026-11.pdf'},
+        {'nombre': 'Fotos/2026/extintor.png'},
+      ]);
+    }
     if (ruta == '/api/informes/carpetas' && metodo == 'GET') {
       return _ok(carpetas ?? [for (final c in clientes) {'empresa': c['razon_social'], 'carpeta': c['razon_social'], 'cantidad': 0}]);
     }
@@ -845,6 +853,27 @@ void main() {
         expect(enElMapa('María Claudia'), findsNothing);
         expect(enElMapa('Francina'), findsNothing);
         expect(find.byKey(const Key('mapa_sin_tecnicos')), findsOneWidget);
+        await _cerrar(tester);
+      });
+    });
+  });
+
+  group('informes', () {
+    testWidgets('la carpeta de un cliente muestra todos sus archivos, no solo los PDF', (tester) async {
+      _pantallaGrande(tester);
+      final servidor = _Servidor(carpetas: [
+        {'empresa': 'ACERBON SRL', 'carpeta': 'ACERBON_SRL', 'cantidad': 3},
+      ]);
+      await servidor.correr(() async {
+        await tester.pumpWidget(_app(const Scaffold(body: PantallaInformes())));
+        await tester.pumpAndSettle();
+        expect(find.text('3 archivos'), findsOneWidget);
+        await tester.tap(find.text('ACERBON SRL'));
+        await tester.pumpAndSettle();
+        expect(find.text('Presupuesto firmado.docx'), findsOneWidget, reason: 'un Word también aparece');
+        expect(find.text('Informe 2026-11.pdf'), findsOneWidget);
+        expect(find.text('extintor.png'), findsOneWidget, reason: 'una foto de una subcarpeta');
+        expect(find.text('Fotos / 2026'), findsOneWidget, reason: 'se ve en qué subcarpeta está');
         await _cerrar(tester);
       });
     });
