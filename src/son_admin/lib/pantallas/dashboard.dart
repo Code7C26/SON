@@ -107,6 +107,13 @@ class _PantallaDashboardState extends State<PantallaDashboard> {
     return minutos != null && minutos < 10;
   }
 
+  /// En el mapa solo aparece quien mandó su ubicación en la última hora: la última posición
+  /// de hace días (por ejemplo, de cuando abrió la app en su casa) no dice dónde está ahora.
+  bool _enMapa(Map<String, dynamic> tecnico) {
+    final minutos = _minutosSinSenal(tecnico);
+    return _posicion(tecnico) != null && minutos != null && minutos < 60;
+  }
+
   String _textoSenal(Map<String, dynamic> tecnico) {
     final minutos = _minutosSinSenal(tecnico);
     if (_posicion(tecnico) == null || minutos == null) return 'Sin ubicación';
@@ -342,7 +349,7 @@ class _PantallaDashboardState extends State<PantallaDashboard> {
 
   // --- Mapa ---
   Widget _tarjetaMapa() {
-    final conPosicion = _tecnicos.where((t) => _posicion(t) != null).toList();
+    final conPosicion = _tecnicos.where(_enMapa).toList();
     // Si hay varios técnicos, el mapa arranca encuadrando a todos; con uno solo, centrado en él.
     final puntos = [for (final t in conPosicion) _posicion(t)!];
     final centro = puntos.length == 1 ? puntos.first : _centroPorDefecto;
@@ -392,6 +399,26 @@ class _PantallaDashboardState extends State<PantallaDashboard> {
                     ),
                   ],
                 ),
+                if (conPosicion.isEmpty && !_cargando)
+                  Center(
+                    child: Container(
+                      key: const Key('mapa_sin_tecnicos'),
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: sonTarjeta,
+                        borderRadius: BorderRadius.circular(999),
+                        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 20)],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.location_off_outlined, color: sonTextoSuave, size: 18),
+                          const SizedBox(width: 8),
+                          Tx('Sin técnicos en campo', style: TextStyle(color: sonTexto, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                    ),
+                  ),
                 Positioned(
                   right: 8,
                   bottom: 6,
@@ -546,7 +573,7 @@ class _PantallaDashboardState extends State<PantallaDashboard> {
 
     return InkWell(
       borderRadius: BorderRadius.circular(10),
-      onTap: posicion == null ? null : () => _mapa.move(posicion, 15),
+      onTap: posicion == null || !_enMapa(tecnico) ? null : () => _mapa.move(posicion, 15),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
         child: Row(

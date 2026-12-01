@@ -473,6 +473,7 @@ const Map<String, String> traduccionesEn = {
   "Visitas de hoy": "Today's visits",
   "Técnicos en línea": "Technicians online",
   "Mapa": "Map",
+  "Sin técnicos en campo": "No technicians in the field",
   "Estado de las órdenes": "Order status",
   "{} en total": "{} in total",
   "Técnicos en campo": "Technicians in the field",

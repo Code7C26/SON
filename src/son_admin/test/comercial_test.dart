@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -792,6 +793,43 @@ void main() {
         // Administración no puede pedir las fichas completas (datos de contacto): alcanza con los nombres.
         expect(servidor.pedidosA('GET', '/api/clientes'), isEmpty);
         expect(servidor.pedidosA('GET', '/api/clientes/nombres'), hasLength(1));
+        await _cerrar(tester);
+      });
+    });
+  });
+
+  group('mapa del Panel de Control', () {
+    String haceMinutos(int minutos) => DateTime.now().toUtc().subtract(Duration(minutes: minutos)).toIso8601String();
+    Finder enElMapa(String texto) => find.descendant(of: find.byType(FlutterMap), matching: find.text(texto));
+
+    testWidgets('no muestra la última ubicación de hace días: solo a quien mandó señal en la última hora', (tester) async {
+      _pantallaGrande(tester);
+      final servidor = _Servidor(tecnicos: [
+        {'id': 1, 'nombre': 'María Claudia', 'lat': -31.66, 'lng': -64.43, 'ubicacion_en': haceMinutos(9 * 24 * 60)},
+        {'id': 2, 'nombre': 'Juan Pérez', 'lat': -31.65, 'lng': -64.42, 'ubicacion_en': haceMinutos(2)},
+      ]);
+      await servidor.correr(() async {
+        await tester.pumpWidget(_app(const Scaffold(body: PantallaDashboard(nombreAdmin: 'Marcos'))));
+        await tester.pumpAndSettle();
+        expect(enElMapa('Juan Pérez'), findsOneWidget, reason: 'mandó su ubicación hace 2 minutos');
+        expect(enElMapa('María Claudia'), findsNothing, reason: 'su última ubicación es de hace 9 días');
+        expect(find.byKey(const Key('mapa_sin_tecnicos')), findsNothing);
+        await _cerrar(tester);
+      });
+    });
+
+    testWidgets('si nadie está en campo, el mapa queda vacío y lo avisa', (tester) async {
+      _pantallaGrande(tester);
+      final servidor = _Servidor(tecnicos: [
+        {'id': 1, 'nombre': 'María Claudia', 'lat': -31.66, 'lng': -64.43, 'ubicacion_en': haceMinutos(9 * 24 * 60)},
+        {'id': 2, 'nombre': 'Francina', 'lat': -31.67, 'lng': -64.43, 'ubicacion_en': haceMinutos(18 * 24 * 60)},
+      ]);
+      await servidor.correr(() async {
+        await tester.pumpWidget(_app(const Scaffold(body: PantallaDashboard(nombreAdmin: 'Marcos'))));
+        await tester.pumpAndSettle();
+        expect(enElMapa('María Claudia'), findsNothing);
+        expect(enElMapa('Francina'), findsNothing);
+        expect(find.byKey(const Key('mapa_sin_tecnicos')), findsOneWidget);
         await _cerrar(tester);
       });
     });
