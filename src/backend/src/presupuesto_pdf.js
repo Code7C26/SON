@@ -46,6 +46,19 @@ function fechaCorta(texto) {
     return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
 }
 
+// Riesgos de incendio (Decreto 351/79), como los explica la planilla "Presupuestador SIMA v 3.0".
+const NOMBRES_DE_RIESGO = {
+    R1: 'Explosivos', R2: 'Inflamables', R3: 'Muy combustibles', R4: 'Combustibles',
+    R5: 'Poco combustibles', R6: 'Incombustibles', R7: 'Refractarios',
+};
+
+// "R2" -> "R2 - Inflamables"
+function textoDeRiesgo(riesgo) {
+    const codigo = String(riesgo || '').trim();
+    const nombre = NOMBRES_DE_RIESGO[codigo.toUpperCase()];
+    return nombre ? `${codigo} - ${nombre}` : codigo;
+}
+
 function crearPresupuestoPdf(destino, datos) {
     const hayFuentes = Object.values(FUENTES).every((ruta) => fs.existsSync(ruta));
     const doc = new PDFDocument({
@@ -128,6 +141,8 @@ function crearPresupuestoPdf(destino, datos) {
         ['E-Mail', cliente.email, 'Provincia', cliente.provincia],
         ['Atención', cliente.atencion, 'CUIT', cliente.cuit],
     ];
+    // Como en la planilla v3.0: el tipo de riesgo (con su significado) y la actividad, si la ficha los tiene.
+    if (cliente.riesgo || cliente.actividad) filasCliente.push(['Riesgo', textoDeRiesgo(cliente.riesgo), 'Actividad', cliente.actividad]);
     for (const [rotulo1, valor1, rotulo2, valor2] of filasCliente) {
         const altoFila = Math.max(21, alto(valor1, COL[1] - 10, fuentes.regular, 9.5) + 8, alto(valor2, COL[3] - 10, fuentes.regular, 9.5) + 8);
         let x = MARGEN_X;

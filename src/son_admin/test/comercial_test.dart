@@ -584,11 +584,11 @@ void main() {
         await tester.enterText(find.byKey(const Key('campo_cuit')), '30-71234567-1');
         await tester.tap(find.byKey(const Key('campo_riesgo')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('R4').last);
+        await tester.tap(find.text('R4 · Combustibles').last);
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('campo_categoria')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('C').last);
+        await tester.tap(find.text('C · Alto riesgo').last);
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('campo_provincia')));
         await tester.pumpAndSettle();
@@ -641,7 +641,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Ficha del cliente'), findsOneWidget);
         expect(find.widgetWithText(TextField, 'Acerbon SRL'), findsOneWidget);
-        expect(find.text('R3'), findsOneWidget, reason: 'el riesgo guardado aparece elegido');
+        expect(find.text('R3 · Muy combustibles'), findsOneWidget, reason: 'el riesgo guardado aparece elegido, con su significado');
         expect(find.text('Córdoba'), findsOneWidget);
 
         await tester.enterText(find.byKey(const Key('campo_email')), 'nuevo@acerbon.com');

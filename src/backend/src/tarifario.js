@@ -39,6 +39,8 @@ const CONFIG_POR_DEFECTO = {
         forma_pago: 'Contra entrega de factura mensual',
         plazo_entrega: 'A coordinar',
         validez: 'Actualizable al momento de acreditación del pago según valor de referencia',
+        observaciones: 'Honorario profesional según establece el Colegio profesional CIEC, bonificado por cliente.\n'
+            + 'El monto del servicio se ajustará de acuerdo a las variaciones en el precio de la nafta Súper.',
     },
 };
 
@@ -101,7 +103,7 @@ const CONFIG_VACIA = {
         web: '',
     },
     firma: { nombre: '', cargo: '', empresa: '' },
-    textos: { codigo_formulario: '', forma_pago: '', plazo_entrega: '', validez: '' },
+    textos: { codigo_formulario: '', forma_pago: '', plazo_entrega: '', validez: '', observaciones: '' },
 };
 
 function baseVacia() {
@@ -123,33 +125,112 @@ async function sembrarComercial(pool) {
         );
         return;
     }
-    const yaSembrado = await pool.query("SELECT 1 FROM configuracion_comercial WHERE clave = 'tarifario_sembrado'");
-    if (yaSembrado.rowCount) return;
     if (!fs.existsSync(RUTA_SEMILLA)) return;
-
     const semilla = JSON.parse(fs.readFileSync(RUTA_SEMILLA, 'utf8'));
+    const yaSembrado = await pool.query("SELECT 1 FROM configuracion_comercial WHERE clave = 'tarifario_sembrado'");
+    if (yaSembrado.rowCount) {
+        await actualizarALaPlanillaNueva(pool, semilla);
+        return;
+    }
+
     const cliente = await pool.connect();
     try {
         await cliente.query('BEGIN');
         for (const t of semilla.tarifas || []) {
             await cliente.query(
-                `INSERT INTO tarifas (familia, servicio, tramo, detalle, nota, valor_base, mes_base, indexa, modulos)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                `INSERT INTO tarifas (familia, servicio, tramo, detalle, nota, alcance, valor_base, mes_base, indexa, modulos)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
                  ON CONFLICT (familia, servicio, tramo) DO NOTHING`,
                 [
-                    t.familia, t.servicio, t.tramo || '', t.detalle || null, (semilla.notas || {})[t.servicio] || null,
+                    t.familia, t.servicio, t.tramo || '', t.detalle || null, (semilla.notas || {})[t.servicio] || t.nota || null,
+                    (semilla.alcances || {})[t.servicio] || null,
                     t.valor_base ?? null, t.mes_base || semilla.mes_base, t.indexa !== false, t.modulos ?? null,
                 ]
             );
         }
         for (const c of semilla.costos || []) {
-            // Los valores de los costos internos los carga la empresa: acá solo quedan los nombres.
             await cliente.query(
-                'INSERT INTO costos_internos (concepto, unidad, valor_base, mes_base, indexa) VALUES ($1, $2, NULL, $3, $4) ON CONFLICT (concepto) DO NOTHING',
-                [c.concepto, c.unidad || 'unidad', semilla.mes_base, c.indexa !== false]
+                'INSERT INTO costos_internos (concepto, unidad, valor_base, mes_base, indexa) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (concepto) DO NOTHING',
+                [c.concepto, c.unidad || 'unidad', c.valor_base ?? null, c.mes_base || semilla.mes_base, c.indexa !== false]
             );
         }
         await guardarClave(cliente, 'tarifario_sembrado', true);
+        if (semilla.version_planilla) await guardarClave(cliente, 'version_planilla', marcaDeLaSemilla(semilla));
+        await cliente.query('COMMIT');
+    } catch (error) {
+        await cliente.query('ROLLBACK').catch(() => {});
+        throw error;
+    } finally {
+        cliente.release();
+    }
+}
+
+// Lo que queda anotado en la base para saber qué semilla ya recibió: "3.0", "3.0 rev 2"...
+function marcaDeLaSemilla(semilla) {
+    const revision = Number(semilla.revision_semilla) || 1;
+    return revision > 1 ? `${semilla.version_planilla} rev ${revision}` : semilla.version_planilla;
+}
+
+// Revisión de la semilla que ya tiene la base (0 si nunca recibió una planilla con versión).
+function revisionGuardada(marca, semilla) {
+    if (typeof marca !== 'string' || !marca.startsWith(String(semilla.version_planilla))) return 0;
+    const revision = marca.match(/rev (\d+)$/);
+    return revision ? Number(revision[1]) : 1;
+}
+
+// Una base que ya tenía el tarifario de una planilla anterior recibe lo nuevo una sola vez, sin pisar
+// lo que la empresa editó desde el panel: el alcance y el detalle se completan solo si están vacíos,
+// la nota se cambia solo si sigue siendo la de la planilla anterior y los costos solo si no tienen valor.
+async function actualizarALaPlanillaNueva(pool, semilla) {
+    if (!semilla.version_planilla) return;
+    const guardada = await pool.query("SELECT valor FROM configuracion_comercial WHERE clave = 'version_planilla'");
+    const marca = marcaDeLaSemilla(semilla);
+    if (guardada.rowCount && guardada.rows[0].valor === marca) return;
+    const revisionAnterior = revisionGuardada(guardada.rowCount ? guardada.rows[0].valor : null, semilla);
+
+    const notasNuevas = semilla.notas || {};
+    const notasViejas = semilla.notas_planilla_anterior || {};
+    const alcances = semilla.alcances || {};
+    const cliente = await pool.connect();
+    try {
+        await cliente.query('BEGIN');
+        for (const t of semilla.tarifas || []) {
+            await cliente.query(
+                `UPDATE tarifas SET
+                    alcance = CASE WHEN COALESCE(alcance, '') = '' THEN $4 ELSE alcance END,
+                    detalle = CASE WHEN COALESCE(detalle, '') = '' THEN $5 ELSE detalle END,
+                    nota = CASE WHEN nota IS NULL OR nota = $6 THEN $7 ELSE nota END,
+                    actualizada_en = now()
+                 WHERE familia = $1 AND servicio = $2 AND tramo = $3`,
+                [
+                    t.familia, t.servicio, t.tramo || '', alcances[t.servicio] || null, t.detalle || null,
+                    notasViejas[t.servicio] || null, notasNuevas[t.servicio] || t.nota || null,
+                ]
+            );
+        }
+        // Servicios que se sumaron en una revisión posterior a la que tiene la base (si alguno ya
+        // existe con el mismo nombre, queda como está).
+        for (const t of semilla.tarifas || []) {
+            if (!(Number(t.desde_revision) > revisionAnterior)) continue;
+            await cliente.query(
+                `INSERT INTO tarifas (familia, servicio, tramo, detalle, nota, alcance, valor_base, mes_base, indexa, modulos)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                 ON CONFLICT (familia, servicio, tramo) DO NOTHING`,
+                [
+                    t.familia, t.servicio, t.tramo || '', t.detalle || null, notasNuevas[t.servicio] || t.nota || null,
+                    alcances[t.servicio] || null, t.valor_base ?? null, t.mes_base || semilla.mes_base, t.indexa !== false, t.modulos ?? null,
+                ]
+            );
+        }
+        for (const c of semilla.costos || []) {
+            if (c.valor_base === null || c.valor_base === undefined) continue;
+            await cliente.query(
+                `UPDATE costos_internos SET valor_base = $2, mes_base = $3, actualizada_en = now()
+                 WHERE concepto = $1 AND valor_base IS NULL`,
+                [c.concepto, c.valor_base, c.mes_base || semilla.mes_base]
+            );
+        }
+        await guardarClave(cliente, 'version_planilla', marca);
         await cliente.query('COMMIT');
     } catch (error) {
         await cliente.query('ROLLBACK').catch(() => {});
@@ -293,8 +374,8 @@ const ETIQUETAS_EMPRESA = {
 };
 const CAMPOS_FIRMA = ['nombre', 'cargo', 'empresa'];
 const ETIQUETAS_FIRMA = { nombre: 'El nombre de quien firma', cargo: 'El cargo', empresa: 'La empresa de la firma' };
-const CAMPOS_TEXTOS = ['codigo_formulario', 'forma_pago', 'plazo_entrega', 'validez'];
-const ETIQUETAS_TEXTOS = { codigo_formulario: 'El código del formulario', forma_pago: 'La forma de pago', plazo_entrega: 'El plazo de entrega', validez: 'La validez de la oferta' };
+const CAMPOS_TEXTOS = ['codigo_formulario', 'forma_pago', 'plazo_entrega', 'validez', 'observaciones'];
+const ETIQUETAS_TEXTOS = { codigo_formulario: 'El código del formulario', forma_pago: 'La forma de pago', plazo_entrega: 'El plazo de entrega', validez: 'La validez de la oferta', observaciones: 'Las observaciones' };
 
 function registrarRutasTarifario(app, { pool, soloComercial }) {
     // ---------- Inflación ----------

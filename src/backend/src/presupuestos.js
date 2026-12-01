@@ -174,6 +174,7 @@ function completarClienteConFicha(cliente, empresa) {
     const deLaFicha = {
         razonSocial: empresa.razon_social, direccion: empresa.direccion_principal, localidad: empresa.ciudad, provincia: empresa.provincia,
         telefono: empresa.telefono, email: empresa.email, cuit: empresa.cuit, atencion: empresa.contacto,
+        riesgo: empresa.riesgo, actividad: empresa.actividad,
     };
     const resultado = { ...cliente };
     for (const [campo, valor] of Object.entries(deLaFicha)) if (!resultado[campo] && valor) resultado[campo] = valor;

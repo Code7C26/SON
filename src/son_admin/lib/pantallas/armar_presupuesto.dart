@@ -10,6 +10,17 @@ import 'package:son_admin/services/sesion.dart';
 import 'package:son_admin/theme/tema.dart';
 
 import 'package:son_admin/i18n/idioma.dart';
+
+/// Opciones de la planilla "Presupuestador SIMA v 3.0" (se puede escribir cualquier otra).
+const List<String> formasDePagoSugeridas = [
+  'Contra entrega de factura mensual',
+  '100% anticipado',
+  '30% anticipado y saldo contra entrega del informe',
+  'A 15 días de fecha de factura',
+  'A 30 días de fecha de factura',
+];
+const List<String> plazosSugeridos = ['A coordinar', '5 días', '10 días', '15 días', '20 días', '30 días', '40 días', '50 días', '60 días'];
+
 /// Pantalla para armar o editar un presupuesto (borrador).
 class PantallaArmarPresupuesto extends StatefulWidget {
   final int? presupuestoId;
@@ -93,6 +104,8 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
   final _plazo = TextEditingController();
   final _validez = TextEditingController();
   final _focoCliente = FocusNode();
+  final _focoFormaPago = FocusNode();
+  final _focoPlazo = FocusNode();
 
   @override
   void initState() {
@@ -110,6 +123,8 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
       c.dispose();
     }
     _focoCliente.dispose();
+    _focoFormaPago.dispose();
+    _focoPlazo.dispose();
     for (final l in _lineas) {
       l.dispose();
     }
@@ -148,7 +163,45 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
       _formaPago.text = '${textos['forma_pago'] ?? ''}';
       _plazo.text = '${textos['plazo_entrega'] ?? ''}';
       _validez.text = '${textos['validez'] ?? ''}';
+      if (_observaciones.text.trim().isEmpty) _observaciones.text = '${textos['observaciones'] ?? ''}';
     }
+  }
+
+  /// Campo de texto libre que ofrece las opciones de la planilla al tocarlo.
+  Widget _campoConSugerencias({required TextEditingController controlador, required FocusNode foco, required String etiqueta, required List<String> opciones, Key? clave}) {
+    return LayoutBuilder(
+      builder: (context, restricciones) => RawAutocomplete<String>(
+        textEditingController: controlador,
+        focusNode: foco,
+        optionsBuilder: (valor) {
+          final buscado = sinAcentos(valor.text);
+          final coinciden = opciones.where((o) => sinAcentos(o).contains(buscado)).toList();
+          return coinciden.isEmpty || opciones.contains(valor.text) ? opciones : coinciden;
+        },
+        fieldViewBuilder: (context, c, f, alEnviar) => TextField(
+          key: clave,
+          controller: c,
+          focusNode: f,
+          enabled: _editable,
+          decoration: InputDecoration(labelText: tr(etiqueta), suffixIcon: _editable ? Icon(Icons.arrow_drop_down) : null),
+        ),
+        optionsViewBuilder: (context, alElegir, lista) => Align(
+          alignment: Alignment.topLeft,
+          child: Material(
+            elevation: 4,
+            borderRadius: BorderRadius.circular(16),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: 240, maxWidth: restricciones.maxWidth),
+              child: ListView(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                children: [for (final opcion in lista) ListTile(dense: true, title: Tx(opcion), onTap: () => alElegir(opcion))],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _cargarPresupuesto() async {
@@ -604,9 +657,9 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
                         TextField(controller: _referencia, enabled: _editable, decoration: InputDecoration(labelText: tr('Valor de referencia (cómo se actualiza el precio)'))),
                         const SizedBox(height: 10),
                         Row(children: [
-                          Expanded(child: TextField(controller: _formaPago, enabled: _editable, decoration: InputDecoration(labelText: tr('Forma de pago')))),
+                          Expanded(child: _campoConSugerencias(controlador: _formaPago, foco: _focoFormaPago, etiqueta: 'Forma de pago', opciones: formasDePagoSugeridas, clave: const Key('campo_forma_pago'))),
                           const SizedBox(width: 10),
-                          Expanded(child: TextField(controller: _plazo, enabled: _editable, decoration: InputDecoration(labelText: tr('Plazo de entrega')))),
+                          Expanded(child: _campoConSugerencias(controlador: _plazo, foco: _focoPlazo, etiqueta: 'Plazo de entrega', opciones: plazosSugeridos, clave: const Key('campo_plazo'))),
                         ]),
                         const SizedBox(height: 10),
                         TextField(controller: _validez, enabled: _editable, maxLines: 2, decoration: InputDecoration(labelText: tr('Validez de la oferta'))),
