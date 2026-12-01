@@ -38,7 +38,7 @@ ROL = 'Fundadora'
 CORREO = 'sonoperationn@gmail.com'
 WEB = 'sonoperation.com'
 CIUDAD = 'Córdoba, Argentina'
-EVENTO = 'Presentación del proyecto'
+EVENTO = 'Presentación de proyecto'
 ANIO = '2026'
 
 # ---------------------------------------------------------------- recursos
