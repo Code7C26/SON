@@ -954,5 +954,7 @@ const Map<String, String> traduccionesEn = {
   "Ingresá|a tu panel": "Sign in|to your panel",
   "Control de|vencimientos": "Expiration|tracking",
   "Gastos y|vehículos": "Expenses and|vehicles",
+  "Gastos y|vencimientos": "Expenses and|expirations",
+  "Gastos y vencimientos": "Expenses and expirations",
   "Análisis y|estadísticas": "Analytics and|statistics",
 };

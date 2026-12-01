@@ -372,8 +372,7 @@ class _LayoutAdministradorState extends State<LayoutAdministrador> {
     _OpcionMenu('tecnicos', Icons.groups_outlined, 'Técnicos', 'Operación', _todos),
     _OpcionMenu('informes', Icons.folder_outlined, 'Informes', 'Operación', _todos),
     _OpcionMenu('analisis', Icons.bar_chart_rounded, 'Análisis', 'Operación', _todos),
-    _OpcionMenu('vencimientos', Icons.event_busy_outlined, 'Vencimientos', 'Operación', _todos),
-    _OpcionMenu('gastos', Icons.local_gas_station_outlined, 'Gastos', 'Operación', _todos),
+    _OpcionMenu('gastos', Icons.account_balance_wallet_outlined, 'Gastos y vencimientos', 'Operación', _todos),
     _OpcionMenu('presupuestos', Icons.receipt_long_outlined, 'Presupuestos', 'Comercial', _soloComercial),
     _OpcionMenu('precios', Icons.sell_outlined, 'Precios', 'Comercial', _soloComercial),
     _OpcionMenu('clientes', Icons.business_center_outlined, 'Clientes', 'Comercial', _soloComercial),
@@ -400,6 +399,8 @@ class _LayoutAdministradorState extends State<LayoutAdministrador> {
     var guardada = SesionAdmin.pantallaGuardada();
     // Las notas de los técnicos ahora viven adentro de Presupuestos.
     if (guardada == 'por_presupuestar') guardada = 'presupuestos';
+    // Vencimientos ahora es una pestaña de "Gastos y vencimientos".
+    if (guardada == 'vencimientos') guardada = 'gastos';
     final visibles = _visibles;
     _pantallaActual = visibles.firstWhere((o) => o.id == guardada, orElse: () => visibles.first).id;
     // El número de notas nuevas del menú es solo para Comercial (Administración no ve esas notas).
@@ -530,10 +531,8 @@ class _LayoutAdministradorState extends State<LayoutAdministrador> {
         return const PantallaInformes();
       case 'analisis':
         return const PantallaAnalisis();
-      case 'vencimientos':
-        return const PantallaVencimientos();
       case 'gastos':
-        return const PantallaGastos();
+        return const PantallaGastosYVencimientos();
       case 'presupuestos':
         return PantallaPresupuestos(onCambioNotas: _cargarResumen);
       case 'precios':

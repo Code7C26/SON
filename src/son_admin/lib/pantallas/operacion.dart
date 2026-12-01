@@ -32,10 +32,68 @@ Widget _encabezado(String normal, String destacado, List<Widget> acciones) => En
     );
 
 // =====================================================================
+// GASTOS Y VENCIMIENTOS (un solo apartado del menú, con una pestaña para cada uno)
+// =====================================================================
+class PantallaGastosYVencimientos extends StatefulWidget {
+  /// 0 = Gastos, 1 = Vencimientos.
+  final int pestanaInicial;
+  const PantallaGastosYVencimientos({super.key, this.pestanaInicial = 0});
+
+  @override
+  State<PantallaGastosYVencimientos> createState() => _PantallaGastosYVencimientosState();
+}
+
+class _PantallaGastosYVencimientosState extends State<PantallaGastosYVencimientos> with SingleTickerProviderStateMixin {
+  late final TabController _pestanas = TabController(length: 2, vsync: this, initialIndex: widget.pestanaInicial.clamp(0, 1));
+
+  @override
+  void dispose() {
+    _pestanas.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AppSpacing.pagina,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _encabezado('Gastos y', 'vencimientos', const []),
+          const SizedBox(height: 16),
+          TabBar(
+            controller: _pestanas,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: const [
+              Tab(key: Key('tab_gastos'), text: 'Gastos'),
+              Tab(key: Key('tab_vencimientos'), text: 'Vencimientos'),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Expanded(
+            child: TabBarView(
+              controller: _pestanas,
+              physics: const NeverScrollableScrollPhysics(),
+              children: const [
+                PantallaGastos(embebida: true),
+                PantallaVencimientos(embebida: true),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// =====================================================================
 // VENCIMIENTOS
 // =====================================================================
 class PantallaVencimientos extends StatefulWidget {
-  const PantallaVencimientos({super.key});
+  /// Dentro de "Gastos y vencimientos": sin título propio (lo pone la pantalla que la contiene).
+  final bool embebida;
+  const PantallaVencimientos({super.key, this.embebida = false});
 
   @override
   State<PantallaVencimientos> createState() => _PantallaVencimientosState();
@@ -206,22 +264,22 @@ class _PantallaVencimientosState extends State<PantallaVencimientos> {
     final visibles = _lista.where((v) => coincideBusqueda('${v['empresa']} ${v['descripcion']}', _busqueda.text)).toList();
     final vencidos = _lista.where((v) => v['resuelto'] != true && ((v['dias'] as num?) ?? 0) < 0).length;
     final proximos = _lista.where((v) => v['resuelto'] != true && ((v['dias'] as num?) ?? 0) >= 0 && ((v['dias'] as num?) ?? 0) <= _diasAviso).length;
+    final nuevo = ElevatedButton.icon(key: const Key('nuevo_vencimiento'), onPressed: _nuevo, icon: const Icon(Icons.add), label: const Tx('Nuevo vencimiento'));
     return Padding(
-      padding: AppSpacing.pagina,
+      padding: widget.embebida ? EdgeInsets.zero : AppSpacing.pagina,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _encabezado(
-            'Control de',
-            'vencimientos',
-            [ElevatedButton.icon(onPressed: _nuevo, icon: const Icon(Icons.add), label: const Tx('Nuevo'))],
-          ),
-          const SizedBox(height: 20),
+          if (!widget.embebida) ...[
+            _encabezado('Control de', 'vencimientos', [nuevo]),
+            const SizedBox(height: 20),
+          ],
           Wrap(
             spacing: 12,
             runSpacing: 12,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              if (widget.embebida) nuevo,
               EtiquetaEstado(texto: '$vencidos vencidos', color: sonRojo),
               EtiquetaEstado(texto: '$proximos en los próximos $_diasAviso días', color: sonAmbar),
               SizedBox(
@@ -297,7 +355,9 @@ class _PantallaVencimientosState extends State<PantallaVencimientos> {
 // GASTOS Y VEHÍCULOS
 // =====================================================================
 class PantallaGastos extends StatefulWidget {
-  const PantallaGastos({super.key});
+  /// Dentro de "Gastos y vencimientos": sin título propio (lo pone la pantalla que la contiene).
+  final bool embebida;
+  const PantallaGastos({super.key, this.embebida = false});
 
   @override
   State<PantallaGastos> createState() => _PantallaGastosState();
@@ -405,28 +465,27 @@ class _PantallaGastosState extends State<PantallaGastos> {
       return inicio != null && fin != null ? suma + (fin - inicio) : suma;
     });
     final sinRevisar = _gastos.where((g) => g['revisado'] != true).length;
+    final planilla = OutlinedButton.icon(
+      key: const Key('planilla_gastos'),
+      onPressed: () => abrirInforme('$apiBaseUrl/api/gastos/planilla?$_filtros&token=${SesionAdmin.token}'),
+      icon: const Icon(Icons.table_view_outlined),
+      label: const Tx('Planilla para Excel'),
+    );
     return Padding(
-      padding: AppSpacing.pagina,
+      padding: widget.embebida ? EdgeInsets.zero : AppSpacing.pagina,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _encabezado(
-            'Gastos y',
-            'vehículos',
-            [
-              OutlinedButton.icon(
-                onPressed: () => abrirInforme('$apiBaseUrl/api/gastos/planilla?$_filtros&token=${SesionAdmin.token}'),
-                icon: const Icon(Icons.table_view_outlined),
-                label: const Tx('Planilla para Excel'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
+          if (!widget.embebida) ...[
+            _encabezado('Gastos y', 'vehículos', [planilla]),
+            const SizedBox(height: 20),
+          ],
           Wrap(
             spacing: 12,
             runSpacing: 12,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              if (widget.embebida) planilla,
               OutlinedButton.icon(onPressed: () => _elegirFecha(true), icon: const Icon(Icons.event_outlined), label: Tx('Desde ${_desde.day}/${_desde.month}/${_desde.year}')),
               OutlinedButton.icon(onPressed: () => _elegirFecha(false), icon: const Icon(Icons.event_outlined), label: Tx('Hasta ${_hasta.day}/${_hasta.month}/${_hasta.year}')),
               SizedBox(
