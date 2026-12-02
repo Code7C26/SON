@@ -92,6 +92,7 @@ class _Servidor {
   final List<Map<String, dynamic>>? carpetas;
   final List<Map<String, dynamic>> usuarios;
   final List<Map<String, dynamic>> tecnicos;
+  final List<Map<String, dynamic>> ordenes;
   final List<Map<String, dynamic>> presupuestos;
   Map<String, dynamic>? yo;
   int codigoYo = 200;
@@ -102,6 +103,7 @@ class _Servidor {
     this.carpetas,
     this.usuarios = const [],
     this.tecnicos = const [],
+    this.ordenes = const [],
     List<Map<String, dynamic>> presupuestos = const [],
     this.yo,
   }) : presupuestos = List<Map<String, dynamic>>.from(presupuestos);
@@ -136,7 +138,7 @@ class _Servidor {
       return _ok(nota);
     }
     // Área técnica: la ven los dos tipos de usuario (acá no hay órdenes cargadas).
-    if (ruta == '/api/ordenes' && metodo == 'GET') return _ok(const []);
+    if (ruta == '/api/ordenes' && metodo == 'GET') return _ok(ordenes);
     if (ruta == '/api/tecnicos' && metodo == 'GET') return _ok(tecnicos);
     if (ruta == '/api/gastos' && metodo == 'GET') return _ok({'gastos': const []});
     if (ruta == '/api/vencimientos' && metodo == 'GET') {
@@ -321,9 +323,11 @@ void main() {
         for (final visible in ['OPERACIÓN', 'Inicio', 'Órdenes', 'Técnicos', 'Informes', 'Análisis']) {
           expect(find.text(visible), findsWidgets, reason: 'falta $visible en el menú de Administración');
         }
-        for (final oculto in ['COMERCIAL', 'SISTEMA', 'Por presupuestar', 'Presupuestos', 'Precios', 'Clientes', 'Usuarios']) {
+        for (final oculto in ['COMERCIAL', 'Por presupuestar', 'Presupuestos', 'Precios', 'Clientes', 'Usuarios']) {
           expect(find.text(oculto), findsNothing, reason: '$oculto es solo para Comercial');
         }
+        expect(find.text('SISTEMA'), findsOneWidget, reason: 'Sistema se ve para todos: ahí está Idioma');
+        expect(find.text('Idioma'), findsOneWidget);
         expect(find.byKey(const Key('insignia_menu')), findsNothing, reason: 'Administración no ve las notas por presupuestar');
 
         // Ni al abrir ni con el paso del tiempo se piden datos del área comercial (darían "sin permiso").
@@ -357,9 +361,11 @@ void main() {
         await tester.pumpWidget(_app(const LayoutAdministrador(adminData: {'id': 1, 'nombre': 'Admin', 'email': 'admin@son.test'})));
         await tester.pumpAndSettle();
         expect(find.text('Inicio'), findsWidgets);
-        for (final oculto in ['COMERCIAL', 'SISTEMA', 'Por presupuestar', 'Presupuestos', 'Precios', 'Clientes', 'Usuarios']) {
+        for (final oculto in ['COMERCIAL', 'Por presupuestar', 'Presupuestos', 'Precios', 'Clientes', 'Usuarios']) {
           expect(find.text(oculto), findsNothing, reason: '$oculto es solo para Comercial');
         }
+        expect(find.text('SISTEMA'), findsOneWidget, reason: 'Sistema se ve para todos: ahí está Idioma');
+        expect(find.text('Idioma'), findsOneWidget);
         expect(find.byType(PantallaClientes), findsNothing);
         expect(servidor.pedidos.where(esDelAreaComercial), isEmpty);
         await _cerrar(tester);
@@ -393,9 +399,11 @@ void main() {
         await tester.pumpWidget(const SonAdmin());
         await tester.pumpAndSettle();
         expect(find.byType(LayoutAdministrador), findsOneWidget);
-        for (final oculto in ['COMERCIAL', 'SISTEMA', 'Por presupuestar', 'Presupuestos', 'Precios', 'Clientes', 'Usuarios']) {
+        for (final oculto in ['COMERCIAL', 'Por presupuestar', 'Presupuestos', 'Precios', 'Clientes', 'Usuarios']) {
           expect(find.text(oculto), findsNothing, reason: '$oculto es solo para Comercial');
         }
+        expect(find.text('SISTEMA'), findsOneWidget, reason: 'Sistema se ve para todos: ahí está Idioma');
+        expect(find.text('Idioma'), findsOneWidget);
         expect(find.byType(PantallaClientes), findsNothing);
         expect(find.byType(PantallaDashboard), findsOneWidget);
         expect(SesionAdmin.restaurar()?['rol'], 'admin', reason: 'queda guardado el tipo actual');
@@ -581,7 +589,7 @@ void main() {
       });
     });
 
-    testWidgets('muestra las carpetas del disco y no los clientes que solo están en la base', (tester) async {
+    testWidgets('muestra las carpetas del disco y también los clientes que solo están en la base', (tester) async {
       _pantallaGrande(tester);
       final servidor = _Servidor(
         clientes: fichas(),
@@ -594,11 +602,11 @@ void main() {
         await tester.pumpWidget(_app(const Scaffold(body: PantallaClientes())));
         await tester.pumpAndSettle();
 
-        expect(find.text('2 clientes'), findsOneWidget);
+        expect(find.text('3 clientes'), findsOneWidget);
         expect(find.text('YPF AGRO'), findsOneWidget);
-        expect(find.text('Acerbon SRL'), findsOneWidget);
-        expect(find.text('Metalúrgica Sur'), findsNothing, reason: 'no tiene carpeta en el disco');
-        expect(find.text('Sin datos de contacto todavía. Tocá la ficha para completarlos.'), findsOneWidget);
+        expect(find.text('Acerbon SRL'), findsOneWidget, reason: 'la carpeta ACERBON SRL se une con su ficha: no aparece dos veces');
+        expect(find.text('Metalúrgica Sur'), findsOneWidget, reason: 'cargado en el panel aunque no tenga carpeta en el disco');
+        expect(find.text('Sin datos de contacto todavía. Tocá la ficha para completarlos.'), findsNWidgets(2), reason: 'YPF AGRO y Metalúrgica Sur');
         await _cerrar(tester);
       });
     });
@@ -840,6 +848,9 @@ void main() {
       final servidor = _Servidor(tecnicos: [
         {'id': 1, 'nombre': 'María Claudia', 'lat': -31.66, 'lng': -64.43, 'ubicacion_en': haceMinutos(9 * 24 * 60)},
         {'id': 2, 'nombre': 'Juan Pérez', 'lat': -31.65, 'lng': -64.42, 'ubicacion_en': haceMinutos(2)},
+      ], ordenes: [
+        {'id': 10, 'tecnico_id': 1, 'estado': 'En progreso', 'cliente': 'Acerbon SRL'},
+        {'id': 11, 'tecnico_id': 2, 'estado': 'En progreso', 'cliente': 'Metalúrgica Sur'},
       ]);
       await servidor.correr(() async {
         await tester.pumpWidget(_app(const Scaffold(body: PantallaDashboard(nombreAdmin: 'Marcos'))));
@@ -847,6 +858,33 @@ void main() {
         expect(enElMapa('Juan Pérez'), findsOneWidget, reason: 'mandó su ubicación hace 2 minutos');
         expect(enElMapa('María Claudia'), findsNothing, reason: 'su última ubicación es de hace 9 días');
         expect(find.byKey(const Key('mapa_sin_tecnicos')), findsNothing);
+        await _cerrar(tester);
+      });
+    });
+
+    testWidgets('al terminar la orden el técnico sale del mapa, aunque la app siga mandando su ubicación', (tester) async {
+      _pantallaGrande(tester);
+      final ordenes = [
+        {'id': 10, 'tecnico_id': 2, 'estado': 'En progreso', 'cliente': 'Acerbon SRL'},
+      ];
+      final servidor = _Servidor(
+        tecnicos: [
+          {'id': 2, 'nombre': 'Francina', 'lat': -31.67, 'lng': -64.43, 'ubicacion_en': haceMinutos(0)},
+          {'id': 3, 'nombre': 'Juan Pérez', 'lat': -31.65, 'lng': -64.42, 'ubicacion_en': haceMinutos(1)},
+        ],
+        ordenes: ordenes,
+      );
+      await servidor.correr(() async {
+        await tester.pumpWidget(_app(const Scaffold(body: PantallaDashboard(nombreAdmin: 'Marcos'))));
+        await tester.pumpAndSettle();
+        expect(enElMapa('Francina'), findsOneWidget, reason: 'está haciendo una orden');
+        expect(enElMapa('Juan Pérez'), findsNothing, reason: 'tiene la app abierta pero no está trabajando');
+
+        ordenes[0]['estado'] = 'Completada';
+        await tester.pump(const Duration(seconds: 6)); // el panel se actualiza cada 5 segundos
+        await tester.pumpAndSettle();
+        expect(enElMapa('Francina'), findsNothing, reason: 'ya terminó la orden');
+        expect(find.byKey(const Key('mapa_sin_tecnicos')), findsOneWidget);
         await _cerrar(tester);
       });
     });
@@ -884,6 +922,37 @@ void main() {
         expect(find.text('Informe 2026-11.pdf'), findsOneWidget);
         expect(find.text('extintor.png'), findsOneWidget, reason: 'una foto de una subcarpeta');
         expect(find.text('Fotos / 2026'), findsOneWidget, reason: 'se ve en qué subcarpeta está');
+        await _cerrar(tester);
+      });
+    });
+
+    testWidgets('el buscador filtra las carpetas sin importar acentos', (tester) async {
+      _pantallaGrande(tester);
+      final servidor = _Servidor(carpetas: [
+        {'empresa': 'ACERBON SRL', 'carpeta': 'ACERBON_SRL', 'cantidad': 3},
+        {'empresa': 'Metalúrgica Sur', 'carpeta': 'METALURGICA_SUR', 'cantidad': 1},
+        {'empresa': 'YPF AGRO', 'carpeta': 'YPF AGRO', 'cantidad': 2},
+      ]);
+      await servidor.correr(() async {
+        await tester.pumpWidget(_app(const Scaffold(body: PantallaInformes())));
+        await tester.pumpAndSettle();
+        final campo = find.descendant(of: find.byKey(const Key('buscar_informe')), matching: find.byType(TextField));
+        expect(campo, findsOneWidget);
+
+        await tester.enterText(campo, 'metalurgica');
+        await tester.pump();
+        expect(find.text('Metalúrgica Sur'), findsOneWidget);
+        expect(find.text('ACERBON SRL'), findsNothing);
+        expect(find.text('YPF AGRO'), findsNothing);
+
+        await tester.enterText(campo, 'zzz');
+        await tester.pump();
+        expect(find.text('Sin resultados para "zzz".'), findsOneWidget);
+
+        await tester.enterText(campo, '');
+        await tester.pump();
+        expect(find.text('ACERBON SRL'), findsOneWidget, reason: 'sin búsqueda vuelven todas');
+        expect(find.text('YPF AGRO'), findsOneWidget);
         await _cerrar(tester);
       });
     });
