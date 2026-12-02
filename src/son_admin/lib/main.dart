@@ -9,6 +9,7 @@ import 'package:son_admin/pantallas/formularios.dart';
 import 'package:son_admin/pantallas/precios.dart';
 import 'package:son_admin/pantallas/presupuestos.dart';
 import 'package:son_admin/pantallas/operacion.dart';
+import 'package:son_admin/pantallas/piezas.dart' show coincideBusqueda;
 import 'package:son_admin/services/abrir_informe.dart';
 import 'package:son_admin/services/elegir_imagen.dart';
 import 'package:son_admin/services/api.dart';
@@ -2540,12 +2541,17 @@ class _PantallaInformesState extends State<PantallaInformes> {
   DateTime? _catalogoEn;
   bool _cargando = true;
   String? _error;
+  String _busqueda = '';
 
   @override
   void initState() {
     super.initState();
     _obtenerCarpetasDiscoK();
   }
+
+  /// Las carpetas que coinciden con lo buscado (por empresa o nombre de carpeta, sin importar acentos).
+  List<dynamic> get _carpetasVisibles =>
+      _carpetas.where((c) => coincideBusqueda('${c['empresa'] ?? ''} ${c['carpeta'] ?? ''}', _busqueda)).toList();
 
   Future<void> _obtenerCarpetasDiscoK() async {
     setState(() => _cargando = true);
@@ -2752,6 +2758,10 @@ class _PantallaInformesState extends State<PantallaInformes> {
               const EncabezadoPantalla(eyebrow: 'Operación', normal: 'Informes de', destacado: 'clientes'),
               Row(
                 children: [
+                  if (!_cargando && _error == null && _carpetas.isNotEmpty) ...[
+                    Buscador(key: const Key('buscar_informe'), pista: 'Buscar cliente...', alCambiar: (v) => setState(() => _busqueda = v)),
+                    const SizedBox(width: AppSpacing.s8),
+                  ],
                   // El agente lo instala sistemas en el servidor con un instalador que se arma aparte:
                   // el botón queda oculto para los usuarios del panel.
                   if (_modoAgente && _mostrarConectarAgente)
@@ -2813,15 +2823,17 @@ class _PantallaInformesState extends State<PantallaInformes> {
                           ),
                         ),
                       )
+                    : _carpetasVisibles.isEmpty
+                    ? EstadoVacio(icono: Icons.search_off_rounded, mensaje: 'Sin resultados para "$_busqueda".')
                     : GridView.builder(
                         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 5,
                           crossAxisSpacing: 20,
                           mainAxisSpacing: 20,
                         ),
-                        itemCount: _carpetas.length,
+                        itemCount: _carpetasVisibles.length,
                         itemBuilder: (context, index) {
-                          final carpeta = _carpetas[index];
+                          final carpeta = _carpetasVisibles[index];
                           return Stack(
                             children: [
                               Positioned.fill(

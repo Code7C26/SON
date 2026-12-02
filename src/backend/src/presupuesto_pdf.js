@@ -15,13 +15,13 @@ const FUENTES = {
     negrita: path.join(CARPETA_ASSETS, 'fonts', 'Inter-Bold.ttf'),
 };
 
-// Colores del formulario (azul con celdas de rótulo celestes).
+// Colores del formulario: líneas y celdas de rótulo en verde oscuro, rótulos en verde claro.
 const COLOR = {
     texto: '#1E2A3A',
-    rotulo: '#3A4D6B',
-    linea: '#5C8DC6',
-    fondoRotulo: '#DCE7F4',
-    fondoTitulo: '#C6D9EE',
+    rotulo: '#7AEB67',
+    linea: '#003024',
+    fondoRotulo: '#003024',
+    fondoTitulo: '#003024',
     suave: '#6B7A8F',
 };
 

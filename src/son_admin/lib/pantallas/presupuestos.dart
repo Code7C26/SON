@@ -472,7 +472,15 @@ class _PantallaPresupuestosState extends State<PantallaPresupuestos> with Single
               children: [
                 _tablero(),
                 _cuerpoLista(),
-                PantallaPorPresupuestar(embebida: true, onCambio: widget.onCambioNotas),
+                PantallaPorPresupuestar(
+                  embebida: true,
+                  onCambio: widget.onCambioNotas,
+                  // El presupuesto recién armado aparece en el tablero: se recarga y se pasa a esa pestaña.
+                  onPresupuestoArmado: () {
+                    _cargar();
+                    _pestanas.animateTo(0);
+                  },
+                ),
                 const PestanaClientesCrm(),
                 const PestanaPendientesCrm(),
                 const PestanaConversionCrm(),
