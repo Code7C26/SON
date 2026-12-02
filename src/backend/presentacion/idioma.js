@@ -165,7 +165,13 @@
       'The app asks for location and camera permission only when needed. You can revoke them at any time in your phone settings; without location the check-in cannot be done.',
     'Cambios': 'Changes',
     'Si esta política cambia, actualizamos la fecha de arriba y avisamos dentro de la app.': 'If this policy changes, we update the date above and let you know in the app.',
-    'Contacto': 'Contact'
+    'Contacto': 'Contact',
+
+    // Redes (/redes/, a donde lleva el QR de los volantes)
+    'Seguinos en nuestras redes — SON': 'Follow us on social media — SON',
+    'Instagram, Facebook y LinkedIn de SON.': 'SON on Instagram, Facebook and LinkedIn.',
+    'Seguinos en': 'Follow us on',
+    'nuestras redes': 'social media'
   };
 
   var CLAVE_PANEL = 'son_admin_idioma';

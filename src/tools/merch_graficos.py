@@ -246,6 +246,18 @@ svg { display: block; }
 .vol .pie-cor h2 { font: 700 8mm/1 var(--display); letter-spacing: -.03em; }
 .vol .pie-cor p { margin-top: 2mm; font: 600 3.6mm/1 var(--ui); }
 
+/* Volante de redes 136 x 196: título grande y un solo QR que lleva a sonoperation.com/redes */
+.red .cab { position: absolute; left: -2mm; right: -2mm; top: -2mm; height: 100mm; background: var(--tinta); color: var(--blanco); padding: 12mm 12mm 0; }
+.red .cab-top { display: flex; justify-content: space-between; align-items: center; padding-bottom: 6mm; border-bottom: .3mm solid var(--o-borde); }
+.red .cab-top .ceja { font-size: 2.1mm; }
+.red .cab h1 { margin-top: 6mm; font-size: 19.5mm; line-height: .96; letter-spacing: -.035em; }
+.red .cab h1 b { display: block; color: var(--coral); }
+.red .tarjeta { position: absolute; left: 10mm; right: 10mm; top: 104mm; height: 62mm; display: flex; align-items: center; justify-content: center;
+                background: var(--blanco); border: .25mm solid var(--borde); border-radius: 5mm; }
+.red .tarjeta .qr { flex: none; border-radius: 2mm; }
+.red .pie-cor { position: absolute; left: -2mm; right: -2mm; bottom: -2mm; height: 25mm; background: var(--coral); padding: 0 12mm 2mm; display: flex; align-items: center; justify-content: space-between; }
+.red .pie-cor p { font: 700 5.6mm/1 var(--display); letter-spacing: -.02em; }
+
 /* Cartel A3 */
 .demo .top { position: absolute; left: 24mm; right: 24mm; top: 24mm; display: flex; justify-content: space-between; align-items: center; padding-bottom: 14mm; border-bottom: .5mm solid var(--o-borde); }
 .demo .top .ceja { font-size: 5mm; }
@@ -457,6 +469,31 @@ def volante():
     return hoja(297, 210, piezas)
 
 
+def qr_url(url, tamano):
+    """QR armado en el momento (segno), con el mismo estilo que el del afiche."""
+    import segno
+    codigo = segno.make(url, error='m')
+    filas = codigo.matrix
+    n = len(filas)
+    cuadros = ''.join(f'M{x} {y}h1v1h-1z' for y, fila in enumerate(filas) for x, v in enumerate(fila) if v)
+    return (f'<svg class="qr" viewBox="-2 -2 {n + 4} {n + 4}" shape-rendering="crispEdges" role="img" aria-label="Código QR"'
+            f' style="width:{tamano}mm;height:{tamano}mm"><rect x="-2" y="-2" width="{n + 4}" height="{n + 4}" fill="#FFFFFF"/>'
+            f'<path fill="#2E2E2E" d="{cuadros}"/></svg>')
+
+
+# Página con los botones de Instagram, Facebook y LinkedIn (src/backend/presentacion/redes/index.html).
+URL_REDES = 'https://sonoperation.com/redes'
+
+
+def volante_redes():
+    html = (f'<div class="cab"><div class="cab-top">{logo("osc", 6)}<span class="ceja borde">Redes</span></div>'
+            '<h1 class="d">¡Seguinos en<b>nuestras<br>redes!</b></h1></div>'
+            f'<div class="tarjeta">{qr_url(URL_REDES, 54)}</div>'
+            f'<div class="pie-cor"><p>{URL_REDES.removeprefix("https://")}</p>{reloj(11, "var(--tinta)")}</div>')
+    piezas = [dict(x=8.5 + i * 144, y=7, w=136, h=196, clase='red cla', html=html) for i in range(2)]
+    return hoja(297, 210, piezas)
+
+
 def cartel_demo():
     html = (f'<div class="top">{logo("osc", 17)}<span class="ceja borde punto">Demo en vivo</span></div>'
             '<h1 class="d">Escaneá y<b>probalo.</b></h1>'
@@ -489,43 +526,60 @@ html, body {{ width: 1920px; height: 1080px; overflow: hidden; }}
 
 # ---------------------------------------------------------------- exportar
 
-def navegador():
-    for ruta in NAVEGADORES:
-        if ruta.exists():
-            return str(ruta)
-    raise SystemExit('No encontré Edge ni Chrome para exportar los PDF.')
+def navegadores():
+    encontrados = [str(ruta) for ruta in NAVEGADORES if ruta.exists()]
+    if not encontrados:
+        raise SystemExit('No encontré Edge ni Chrome para exportar los PDF.')
+    return encontrados
 
 
 def exportar(html, destino, tmp, captura=None):
     origen = tmp / (destino.stem + '.html')
     origen.write_text(html, encoding='utf-8')
     temporal = tmp / ('_' + destino.name)
-    perfil = tmp / 'perfil'
-    args = [navegador(), '--headless=new', '--disable-gpu', f'--user-data-dir={perfil}', '--hide-scrollbars']
-    if captura:
-        args += [f'--window-size={captura[0]},{captura[1]}', f'--screenshot={temporal}']
+    # Algunas versiones de Edge terminan sin escribir el archivo: si pasa, se prueba con el siguiente navegador.
+    for i, nav in enumerate(navegadores()):
+        args = [nav, '--headless=new', '--disable-gpu', f'--user-data-dir={tmp / f"perfil{i}"}', '--hide-scrollbars']
+        if captura:
+            args += [f'--window-size={captura[0]},{captura[1]}', f'--screenshot={temporal}']
+        else:
+            args += ['--no-pdf-header-footer', f'--print-to-pdf={temporal}']
+        subprocess.run(args + [origen.as_uri()], check=True, capture_output=True, timeout=120)
+        if temporal.exists():
+            break
     else:
-        args += ['--no-pdf-header-footer', f'--print-to-pdf={temporal}']
-    subprocess.run(args + [origen.as_uri()], check=True, capture_output=True, timeout=120)
+        raise SystemExit(f'Ningún navegador pudo exportar {destino.name}.')
     destino.parent.mkdir(parents=True, exist_ok=True)
     # Se escribe aparte y después se reemplaza: si el PDF está abierto en un visor, no pisa a medias.
     os.replace(temporal, destino)
     print('  ', destino.relative_to(RAIZ))
 
 
+PIEZAS = [
+    ('01-identificador-solapa-9x5,5.pdf', lambda: documento('SON — Identificadores', 210, 297, [hoja_identificadores()])),
+    ('02-credencial-colgante-10x14.pdf', lambda: documento('SON — Credencial', 210, 297, [credencial()])),
+    ('03-chapas-58mm.pdf', lambda: documento('SON — Chapas', 210, 297, [hoja_chapas()])),
+    ('04-stickers-A4.pdf', lambda: documento('SON — Stickers', 210, 297, [hoja_stickers()])),
+    ('05-tarjetas-9x5.pdf', lambda: documento('SON — Tarjetas', 210, 297, hoja_tarjetas())),
+    ('06-cartel-de-mesa-A4.pdf', lambda: documento('SON — Cartel de mesa', 210, 297, [cartel_mesa()])),
+    ('07-volantes-2xA4.pdf', lambda: documento('SON — Volantes', 297, 210, [volante()])),
+    ('08-cartel-probalo-A3.pdf', lambda: documento('SON — Cartel demo A3', 297, 420, [cartel_demo()])),
+    ('08-cartel-probalo-A4.pdf', lambda: documento('SON — Cartel demo A4', 210, 297, [cartel_demo()], '.hoja { zoom: 0.70707; }')),
+    ('09-pantalla-de-espera-1920x1080.png', pantalla_espera),
+    ('10-volantes-redes-2xA4.pdf', lambda: documento('SON — Volantes de redes', 297, 210, [volante_redes()])),
+]
+
 if __name__ == '__main__':
+    # Sin argumentos arma todo; con argumentos, solo las piezas cuyo nombre los contenga (ej: "redes", "07").
+    import sys
+    filtros = sys.argv[1:]
     tmp = Path(tempfile.mkdtemp(prefix='son-merch-'))
     try:
-        exportar(documento('SON — Identificadores', 210, 297, [hoja_identificadores()]), SALIDA / '01-identificador-solapa-9x5,5.pdf', tmp)
-        exportar(documento('SON — Credencial', 210, 297, [credencial()]), SALIDA / '02-credencial-colgante-10x14.pdf', tmp)
-        exportar(documento('SON — Chapas', 210, 297, [hoja_chapas()]), SALIDA / '03-chapas-58mm.pdf', tmp)
-        exportar(documento('SON — Stickers', 210, 297, [hoja_stickers()]), SALIDA / '04-stickers-A4.pdf', tmp)
-        exportar(documento('SON — Tarjetas', 210, 297, hoja_tarjetas()), SALIDA / '05-tarjetas-9x5.pdf', tmp)
-        exportar(documento('SON — Cartel de mesa', 210, 297, [cartel_mesa()]), SALIDA / '06-cartel-de-mesa-A4.pdf', tmp)
-        exportar(documento('SON — Volantes', 297, 210, [volante()]), SALIDA / '07-volantes-2xA4.pdf', tmp)
-        exportar(documento('SON — Cartel demo A3', 297, 420, [cartel_demo()]), SALIDA / '08-cartel-probalo-A3.pdf', tmp)
-        exportar(documento('SON — Cartel demo A4', 210, 297, [cartel_demo()], '.hoja { zoom: 0.70707; }'), SALIDA / '08-cartel-probalo-A4.pdf', tmp)
-        exportar(pantalla_espera(), SALIDA / '09-pantalla-de-espera-1920x1080.png', tmp, captura=(1920, 1080))
+        for nombre, armar in PIEZAS:
+            if filtros and not any(f in nombre for f in filtros):
+                continue
+            captura = (1920, 1080) if nombre.endswith('.png') else None
+            exportar(armar(), SALIDA / nombre, tmp, captura=captura)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print('Listo:', SALIDA)
