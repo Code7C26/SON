@@ -139,6 +139,23 @@ function rutaDelInforme(ruta) {
     return movida !== ruta && fs.existsSync(movida) ? movida : null;
 }
 
+// Lee el PDF del informe para adjuntarlo. Se lee entero antes de mandar el correo porque, mientras
+// tanto, el agente puede pasarlo de "pendientes" a "enviados": si se adjuntara por ruta, el correo
+// fallaría con el archivo ya movido y el cliente se quedaría sin su informe.
+async function leerInforme(ruta) {
+    for (let intento = 0; intento < 2; intento++) {
+        const actual = rutaDelInforme(ruta);
+        if (!actual) return null;
+        try {
+            return await fs.promises.readFile(actual);
+        } catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+            // Se movió justo entre que se encontró y se leyó: se vuelve a buscar.
+        }
+    }
+    return null;
+}
+
 function fechaLegible(iso) {
     const partes = String(iso || '').split('-');
     if (partes.length !== 3) return iso || '';
@@ -196,8 +213,9 @@ async function despuesDelInforme(pool, { ordenId, tecnicoId, cliente, inicio, fi
         const link = `${raiz}/encuesta/${tokenEncuesta}`;
         const texto = `Hola, te hablamos de sima ambiente. Terminó la visita${datos.cliente ? ` en ${datos.cliente}` : ''}.\n\nEl informe va adjunto en PDF.\n\n¿Cómo te fue? Tocá una nota del 1 al 5:\n${[1, 2, 3, 4, 5].map((n) => `${n}: ${link}?nota=${n}`).join('\n')}\n`;
         if (email) {
-            const adjuntos = pdfPath && fs.existsSync(pdfPath) ? [{ filename: 'Informe.pdf', path: pdfPath }] : [];
             try {
+                const pdf = await leerInforme(pdfPath);
+                const adjuntos = pdf ? [{ filename: 'Informe.pdf', content: pdf }] : [];
                 const resultado = await enviarCorreo({
                     para: email,
                     asunto: `Informe de la visita — ${datos.cliente || 'SIMA Ambiente'}`,
@@ -464,5 +482,5 @@ function registrarRutasCampo(app, { pool, usuarioDelPanel, soloTecnico, buscarOC
 
 module.exports = {
     registrarRutasCampo, despuesDelInforme, diaValido, puntosDe, contactoDe, avisarInicio, avisarLosQueEstanPorSalir,
-    esHoraDeAvisar, numeroWhatsapp, listadoTareas, pagina, escapar, tokenNuevo, tokenValido, rutaDelInforme, raizPublica,
+    esHoraDeAvisar, numeroWhatsapp, listadoTareas, pagina, escapar, tokenNuevo, tokenValido, rutaDelInforme, leerInforme, raizPublica,
 };
