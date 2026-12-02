@@ -51,6 +51,61 @@ function buscarCarpetaCliente(base, cliente) {
     return null;
 }
 
+// --- Todo lo que hay en la carpeta de un cliente (no solo los PDF) ---
+// Los archivos de subcarpetas se nombran con su ruta relativa, separada con "/" (ej. "Fotos/foto1.jpg").
+const PROFUNDIDAD_MAXIMA = 5;
+const MAX_ARCHIVOS_POR_CARPETA = 20000;
+const ARCHIVOS_DEL_SISTEMA = /^(desktop\.ini|thumbs\.db|\.ds_store)$/i;
+
+// Se esconden los archivos ocultos, los de sistema de Windows y los temporales de Office (~$...).
+function archivoVisible(nombre) {
+    const texto = String(nombre || '');
+    return texto.length > 0 && !texto.startsWith('.') && !texto.startsWith('~$') && !ARCHIVOS_DEL_SISTEMA.test(texto);
+}
+
+// "Fotos/foto1.jpg": partes sin "..", sin barras invertidas ni ":" (unidades de Windows) y con tope de largo.
+function rutaRelativaValida(relativa) {
+    const texto = String(relativa || '');
+    if (!texto || texto.length > 1024) return false;
+    const partes = texto.split('/');
+    return partes.length <= PROFUNDIDAD_MAXIMA + 1
+        && partes.every((parte) => parte && parte !== '.' && parte !== '..' && parte.length <= 255 && !/[\\:\u0000]/.test(parte))
+        && archivoVisible(partes[partes.length - 1]);
+}
+
+// Lista los archivos de una carpeta y sus subcarpetas (rutas relativas con "/").
+function listarArchivos(dir) {
+    const resultado = [];
+    const recorrer = (actual, prefijo, nivel) => {
+        let entradas = [];
+        try {
+            entradas = fs.readdirSync(actual, { withFileTypes: true });
+        } catch (_) {
+            return;
+        }
+        for (const entrada of entradas) {
+            if (resultado.length >= MAX_ARCHIVOS_POR_CARPETA || !archivoVisible(entrada.name)) continue;
+            const relativa = prefijo ? `${prefijo}/${entrada.name}` : entrada.name;
+            if (entrada.isDirectory()) {
+                if (nivel < PROFUNDIDAD_MAXIMA) recorrer(path.join(actual, entrada.name), relativa, nivel + 1);
+            } else if (entrada.isFile() && rutaRelativaValida(relativa)) {
+                resultado.push(relativa);
+            }
+        }
+    };
+    recorrer(dir, '', 0);
+    return resultado;
+}
+
+// Un archivo cualquiera (o de una subcarpeta) dentro de la carpeta del cliente.
+function archivoDeCarpeta(base, carpeta, relativa) {
+    const dir = carpetaSegura(base, carpeta);
+    if (!dir || !rutaRelativaValida(relativa)) return null;
+    const destino = path.resolve(dir, ...String(relativa).split('/'));
+    return dentroDe(dir, destino) ? destino : null;
+}
+
+// Los informes que genera SON (pendientes y enviados): siempre PDF y sin subcarpetas.
 function archivoSeguro(base, carpeta, archivo) {
     const dir = carpetaSegura(base, carpeta);
     if (!dir) return null;
@@ -188,6 +243,10 @@ module.exports = {
     resolverDirectorio,
     carpetaSegura,
     archivoSeguro,
+    archivoDeCarpeta,
+    archivoVisible,
+    rutaRelativaValida,
+    listarArchivos,
     buscarCarpetaCliente,
     carpetaDisponible,
     prepararAlmacenLocal,

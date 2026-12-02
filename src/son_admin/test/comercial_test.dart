@@ -11,6 +11,7 @@ import 'package:http/testing.dart';
 import 'package:son_admin/main.dart';
 import 'package:son_admin/pantallas/clientes.dart';
 import 'package:son_admin/pantallas/dashboard.dart';
+import 'package:son_admin/pantallas/operacion.dart';
 import 'package:son_admin/pantallas/piezas.dart';
 import 'package:son_admin/pantallas/por_presupuestar.dart';
 import 'package:son_admin/pantallas/precios.dart';
@@ -137,9 +138,26 @@ class _Servidor {
     // Área técnica: la ven los dos tipos de usuario (acá no hay órdenes cargadas).
     if (ruta == '/api/ordenes' && metodo == 'GET') return _ok(const []);
     if (ruta == '/api/tecnicos' && metodo == 'GET') return _ok(tecnicos);
+    if (ruta == '/api/gastos' && metodo == 'GET') return _ok({'gastos': const []});
+    if (ruta == '/api/vencimientos' && metodo == 'GET') {
+      return _ok({
+        'diasAviso': 60,
+        'vencimientos': [
+          {'id': 1, 'empresa': 'Acerbon SRL', 'descripcion': 'Recarga de extintores', 'fecha': '2026-12-20', 'dias': 19, 'resuelto': false},
+        ],
+      });
+    }
     // Solo los nombres de los clientes (para sugerirlos al crear una orden): lo pueden pedir los dos tipos de usuario.
     if (ruta == '/api/clientes/nombres') return _ok([for (final c in clientes) {'id': c['id'], 'razon_social': c['razon_social']}]);
     if (ruta == '/api/clientes' && metodo == 'GET') return _ok(clientes);
+    if (ruta == '/api/informes/estado') return _ok({'modo': 'agente', 'servidorDisponible': true, 'pendientes': const [], 'catalogoEn': null});
+    if (ruta == '/api/informes/carpetas/ACERBON_SRL' && metodo == 'GET') {
+      return _ok([
+        {'nombre': 'Presupuesto firmado.docx'},
+        {'nombre': 'Informe 2026-11.pdf'},
+        {'nombre': 'Fotos/2026/extintor.png'},
+      ]);
+    }
     if (ruta == '/api/informes/carpetas' && metodo == 'GET') {
       return _ok(carpetas ?? [for (final c in clientes) {'empresa': c['razon_social'], 'carpeta': c['razon_social'], 'cantidad': 0}]);
     }
@@ -835,6 +853,48 @@ void main() {
         expect(enElMapa('María Claudia'), findsNothing);
         expect(enElMapa('Francina'), findsNothing);
         expect(find.byKey(const Key('mapa_sin_tecnicos')), findsOneWidget);
+        await _cerrar(tester);
+      });
+    });
+  });
+
+  group('informes', () {
+    testWidgets('la carpeta de un cliente muestra todos sus archivos, no solo los PDF', (tester) async {
+      _pantallaGrande(tester);
+      final servidor = _Servidor(carpetas: [
+        {'empresa': 'ACERBON SRL', 'carpeta': 'ACERBON_SRL', 'cantidad': 3},
+      ]);
+      await servidor.correr(() async {
+        await tester.pumpWidget(_app(const Scaffold(body: PantallaInformes())));
+        await tester.pumpAndSettle();
+        expect(find.text('3 archivos'), findsOneWidget);
+        await tester.tap(find.text('ACERBON SRL'));
+        await tester.pumpAndSettle();
+        expect(find.text('Presupuesto firmado.docx'), findsOneWidget, reason: 'un Word también aparece');
+        expect(find.text('Informe 2026-11.pdf'), findsOneWidget);
+        expect(find.text('extintor.png'), findsOneWidget, reason: 'una foto de una subcarpeta');
+        expect(find.text('Fotos / 2026'), findsOneWidget, reason: 'se ve en qué subcarpeta está');
+        await _cerrar(tester);
+      });
+    });
+  });
+
+  group('gastos y vencimientos', () {
+    testWidgets('es un solo apartado del menú, con una pestaña para gastos y otra para vencimientos', (tester) async {
+      _pantallaGrande(tester);
+      SesionAdmin.guardarPantalla('vencimientos'); // la dejó guardada cuando eran dos apartados
+      final servidor = _Servidor();
+      await servidor.correr(() async {
+        await tester.pumpWidget(_app(const LayoutAdministrador(adminData: {'id': 6, 'nombre': 'Marcos', 'email': 'marcos@son.test', 'rol': 'admin'})));
+        await tester.pumpAndSettle();
+        expect(find.byType(PantallaGastosYVencimientos), findsOneWidget, reason: 'la pantalla guardada "vencimientos" abre el apartado nuevo');
+        expect(find.text('Gastos y vencimientos'), findsNWidgets(2), reason: 'la opción del menú y el título de la pantalla');
+        expect(find.byKey(const Key('planilla_gastos')), findsOneWidget, reason: 'arranca en la pestaña Gastos');
+
+        await tester.tap(find.byKey(const Key('tab_vencimientos')));
+        await tester.pumpAndSettle();
+        expect(find.text('Recarga de extintores'), findsOneWidget);
+        expect(find.byKey(const Key('nuevo_vencimiento')), findsOneWidget);
         await _cerrar(tester);
       });
     });

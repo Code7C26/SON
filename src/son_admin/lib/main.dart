@@ -372,8 +372,7 @@ class _LayoutAdministradorState extends State<LayoutAdministrador> {
     _OpcionMenu('tecnicos', Icons.groups_outlined, 'Técnicos', 'Operación', _todos),
     _OpcionMenu('informes', Icons.folder_outlined, 'Informes', 'Operación', _todos),
     _OpcionMenu('analisis', Icons.bar_chart_rounded, 'Análisis', 'Operación', _todos),
-    _OpcionMenu('vencimientos', Icons.event_busy_outlined, 'Vencimientos', 'Operación', _todos),
-    _OpcionMenu('gastos', Icons.local_gas_station_outlined, 'Gastos', 'Operación', _todos),
+    _OpcionMenu('gastos', Icons.account_balance_wallet_outlined, 'Gastos y vencimientos', 'Operación', _todos),
     _OpcionMenu('presupuestos', Icons.receipt_long_outlined, 'Presupuestos', 'Comercial', _soloComercial),
     _OpcionMenu('precios', Icons.sell_outlined, 'Precios', 'Comercial', _soloComercial),
     _OpcionMenu('clientes', Icons.business_center_outlined, 'Clientes', 'Comercial', _soloComercial),
@@ -400,6 +399,8 @@ class _LayoutAdministradorState extends State<LayoutAdministrador> {
     var guardada = SesionAdmin.pantallaGuardada();
     // Las notas de los técnicos ahora viven adentro de Presupuestos.
     if (guardada == 'por_presupuestar') guardada = 'presupuestos';
+    // Vencimientos ahora es una pestaña de "Gastos y vencimientos".
+    if (guardada == 'vencimientos') guardada = 'gastos';
     final visibles = _visibles;
     _pantallaActual = visibles.firstWhere((o) => o.id == guardada, orElse: () => visibles.first).id;
     // El número de notas nuevas del menú es solo para Comercial (Administración no ve esas notas).
@@ -530,10 +531,8 @@ class _LayoutAdministradorState extends State<LayoutAdministrador> {
         return const PantallaInformes();
       case 'analisis':
         return const PantallaAnalisis();
-      case 'vencimientos':
-        return const PantallaVencimientos();
       case 'gastos':
-        return const PantallaGastos();
+        return const PantallaGastosYVencimientos();
       case 'presupuestos':
         return PantallaPresupuestos(onCambioNotas: _cargarResumen);
       case 'precios':
@@ -1018,6 +1017,9 @@ class _PantallaOrdenesState extends State<PantallaOrdenes> {
   // Controladores de Recurrencia (Estilo Google Calendar)
   bool _esRecurrente = false;
   final TextEditingController _recurrenciaValorCtrl = TextEditingController(text: '1');
+
+  /// Campos angostos de números: el relleno del tema (24 px por lado) no deja ver lo que se escribe.
+  static const _campoNumeroChico = InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 12));
   String _recurrenciaTipo = 'día'; // día, semana, mes
   // Las visitas son en un rango horario: el técnico maneja su horario dentro de la franja.
   final TextEditingController _horaCtrl = TextEditingController(text: '08:00');
@@ -1451,8 +1453,8 @@ class _PantallaOrdenesState extends State<PantallaOrdenes> {
                               Row(
                                 children: [
                                   SizedBox(
-                                    width: 60,
-                                    child: TextField(controller: _recurrenciaValorCtrl, keyboardType: TextInputType.number, textAlign: TextAlign.center)
+                                    width: 72,
+                                    child: TextField(controller: _recurrenciaValorCtrl, keyboardType: TextInputType.number, textAlign: TextAlign.center, decoration: _campoNumeroChico)
                                   ),
                                   const SizedBox(width: 16),
                                   DropdownButton<String>(
@@ -1488,7 +1490,7 @@ class _PantallaOrdenesState extends State<PantallaOrdenes> {
                                 title: Row(
                                   children: [
                                     const Tx('Después de '),
-                                    SizedBox(width: 50, child: TextField(controller: _terminaRepeticionesCtrl, textAlign: TextAlign.center)),
+                                    SizedBox(width: 72, child: TextField(controller: _terminaRepeticionesCtrl, keyboardType: TextInputType.number, textAlign: TextAlign.center, decoration: _campoNumeroChico)),
                                     const Tx(' repeticiones'),
                                   ],
                                 ),
@@ -1527,10 +1529,20 @@ class _PantallaOrdenesState extends State<PantallaOrdenes> {
 
   String _filtroEstado = 'Todas';
 
+  /// En la vista por semana solo cuentan las órdenes de la semana que se está viendo.
+  bool _enSemanaVisible(dynamic orden) {
+    if (_vista != 'semana') return true;
+    final fecha = _fechaDeOrden(orden);
+    if (fecha == null) return false;
+    final dia = DateTime(fecha.year, fecha.month, fecha.day);
+    final lunes = DateTime(_lunes.year, _lunes.month, _lunes.day);
+    return !dia.isBefore(lunes) && dia.isBefore(lunes.add(const Duration(days: 7)));
+  }
+
   /// Píldoras para filtrar las órdenes por estado, con la cantidad de cada uno.
   Widget _barraFiltros() {
     const opciones = ['Todas', 'Por asignar', 'Pendiente', 'En progreso', 'Completada'];
-    final base = _ordenes.where(_coincide).toList();
+    final base = _ordenes.where((o) => _coincide(o) && _enSemanaVisible(o)).toList();
     return Wrap(
       spacing: AppSpacing.s8,
       runSpacing: AppSpacing.s8,
@@ -2594,6 +2606,20 @@ class _PantallaInformesState extends State<PantallaInformes> {
     return ' hace ${minutos ~/ (60 * 24)} días';
   }
 
+  /// Ícono según el tipo de archivo de la carpeta del cliente.
+  Widget iconoDeArchivo(String nombre) {
+    final punto = nombre.lastIndexOf('.');
+    final extension = punto < 0 ? '' : nombre.substring(punto + 1).toLowerCase();
+    if (extension == 'pdf') return Icon(Icons.picture_as_pdf, color: sonRojo);
+    if (const ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'heic', 'tif', 'tiff'].contains(extension)) return Icon(Icons.image_outlined, color: sonAmbar);
+    if (const ['doc', 'docx', 'odt', 'rtf', 'txt'].contains(extension)) return Icon(Icons.description_outlined, color: sonTexto);
+    if (const ['xls', 'xlsx', 'xlsm', 'csv', 'ods'].contains(extension)) return Icon(Icons.table_chart_outlined, color: sonTexto);
+    if (const ['dwg', 'dxf'].contains(extension)) return Icon(Icons.architecture_outlined, color: sonTexto);
+    if (const ['zip', 'rar', '7z'].contains(extension)) return Icon(Icons.folder_zip_outlined, color: sonTextoSuave);
+    if (const ['mp4', 'mov', 'avi'].contains(extension)) return Icon(Icons.movie_outlined, color: sonTextoSuave);
+    return Icon(Icons.insert_drive_file_outlined, color: sonTextoSuave);
+  }
+
   void _verPendientes() {
     showDialog(
       context: context,
@@ -2664,31 +2690,40 @@ class _PantallaInformesState extends State<PantallaInformes> {
         return AlertDialog(
           title: Tx(carpeta['empresa'] ?? 'Informes', style: TextStyle(color: sonTexto, fontWeight: FontWeight.bold)),
           content: SizedBox(
-            width: 420,
+            width: 480,
             child: archivos.isEmpty
-                ? const Tx('Esta carpeta no tiene PDFs.')
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: archivos.map((archivo) {
-                      final nombre = '${archivo['nombre']}';
-                      return ListTile(
-                        leading: Icon(Icons.picture_as_pdf, color: sonRojo),
-                        title: Tx(nombre),
-                        subtitle: archivo['entregado'] == false
-                            ? Tx('En espera de llegar a la carpeta del cliente', style: TextStyle(color: sonAmbar, fontSize: 12))
-                            : null,
-                        trailing: const Icon(Icons.open_in_new),
-                        onTap: () {
-                          final url = '$apiBaseUrl/api/informes/archivo/${Uri.encodeComponent('${carpeta['carpeta']}')}/${Uri.encodeComponent(nombre)}?token=${SesionAdmin.token}';
-                          if (_modoAgente && archivo['entregado'] != false) {
-                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                              content: Tx('Buscando el informe en el disco de la empresa… puede tardar unos segundos.'),
-                            ));
-                          }
-                          abrirInforme(url);
-                        },
-                      );
-                    }).toList(),
+                ? const Tx('Esta carpeta está vacía.')
+                // Todo lo que hay en la carpeta del cliente (también lo de sus subcarpetas), con desplazamiento.
+                : ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.6),
+                    child: ListView.builder(
+                      key: const Key('archivos_carpeta'),
+                      shrinkWrap: true,
+                      itemCount: archivos.length,
+                      itemBuilder: (context, i) {
+                        final archivo = archivos[i] as Map;
+                        final ruta = '${archivo['nombre']}';
+                        final partes = ruta.split('/');
+                        final subcarpeta = partes.length > 1 ? partes.sublist(0, partes.length - 1).join(' / ') : '';
+                        return ListTile(
+                          leading: iconoDeArchivo(ruta),
+                          title: Tx(partes.last),
+                          subtitle: archivo['entregado'] == false
+                              ? Tx('En espera de llegar a la carpeta del cliente', style: TextStyle(color: sonAmbar, fontSize: 12))
+                              : (subcarpeta.isEmpty ? null : Tx(subcarpeta, style: TextStyle(color: sonTextoSuave, fontSize: 12))),
+                          trailing: const Icon(Icons.open_in_new),
+                          onTap: () {
+                            final url = '$apiBaseUrl/api/informes/archivo/${Uri.encodeComponent('${carpeta['carpeta']}')}/${Uri.encodeComponent(ruta)}?token=${SesionAdmin.token}';
+                            if (_modoAgente && archivo['entregado'] != false) {
+                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                                content: Tx('Buscando el archivo en el disco de la empresa… puede tardar unos segundos.'),
+                              ));
+                            }
+                            abrirInforme(url);
+                          },
+                        );
+                      },
+                    ),
                   ),
           ),
           actions: [
@@ -2792,7 +2827,7 @@ class _PantallaInformesState extends State<PantallaInformes> {
                               Positioned.fill(
                                 child: InkWell(
                                   onTap: () => _abrirCarpeta(carpeta),
-                                  child: _carpetaEmpresa(carpeta['empresa'], '${carpeta['cantidad']} informes'),
+                                  child: _carpetaEmpresa(carpeta['empresa'], '${carpeta['cantidad']} ${carpeta['cantidad'] == 1 ? 'archivo' : 'archivos'}'),
                                 ),
                               ),
                               Positioned(
