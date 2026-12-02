@@ -107,11 +107,13 @@ class _PantallaDashboardState extends State<PantallaDashboard> {
     return minutos != null && minutos < 10;
   }
 
-  /// En el mapa solo aparece quien mandó su ubicación en la última hora: la última posición
-  /// de hace días (por ejemplo, de cuando abrió la app en su casa) no dice dónde está ahora.
+  /// En el mapa solo aparece quien está haciendo una orden ahora (En progreso) y mandó su ubicación
+  /// en la última hora. Al terminar la orden sale del mapa, aunque la app siga abierta y mandando señal;
+  /// y la última posición de hace días (por ejemplo, de cuando abrió la app en su casa) tampoco se muestra.
   bool _enMapa(Map<String, dynamic> tecnico) {
     final minutos = _minutosSinSenal(tecnico);
-    return _posicion(tecnico) != null && minutos != null && minutos < 60;
+    final trabajando = _ordenes.any((o) => o['tecnico_id'] == tecnico['id'] && o['estado'] == 'En progreso');
+    return trabajando && _posicion(tecnico) != null && minutos != null && minutos < 60;
   }
 
   String _textoSenal(Map<String, dynamic> tecnico) {

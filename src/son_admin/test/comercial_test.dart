@@ -92,6 +92,7 @@ class _Servidor {
   final List<Map<String, dynamic>>? carpetas;
   final List<Map<String, dynamic>> usuarios;
   final List<Map<String, dynamic>> tecnicos;
+  final List<Map<String, dynamic>> ordenes;
   final List<Map<String, dynamic>> presupuestos;
   Map<String, dynamic>? yo;
   int codigoYo = 200;
@@ -102,6 +103,7 @@ class _Servidor {
     this.carpetas,
     this.usuarios = const [],
     this.tecnicos = const [],
+    this.ordenes = const [],
     List<Map<String, dynamic>> presupuestos = const [],
     this.yo,
   }) : presupuestos = List<Map<String, dynamic>>.from(presupuestos);
@@ -136,7 +138,7 @@ class _Servidor {
       return _ok(nota);
     }
     // Área técnica: la ven los dos tipos de usuario (acá no hay órdenes cargadas).
-    if (ruta == '/api/ordenes' && metodo == 'GET') return _ok(const []);
+    if (ruta == '/api/ordenes' && metodo == 'GET') return _ok(ordenes);
     if (ruta == '/api/tecnicos' && metodo == 'GET') return _ok(tecnicos);
     if (ruta == '/api/gastos' && metodo == 'GET') return _ok({'gastos': const []});
     if (ruta == '/api/vencimientos' && metodo == 'GET') {
@@ -846,6 +848,9 @@ void main() {
       final servidor = _Servidor(tecnicos: [
         {'id': 1, 'nombre': 'María Claudia', 'lat': -31.66, 'lng': -64.43, 'ubicacion_en': haceMinutos(9 * 24 * 60)},
         {'id': 2, 'nombre': 'Juan Pérez', 'lat': -31.65, 'lng': -64.42, 'ubicacion_en': haceMinutos(2)},
+      ], ordenes: [
+        {'id': 10, 'tecnico_id': 1, 'estado': 'En progreso', 'cliente': 'Acerbon SRL'},
+        {'id': 11, 'tecnico_id': 2, 'estado': 'En progreso', 'cliente': 'Metalúrgica Sur'},
       ]);
       await servidor.correr(() async {
         await tester.pumpWidget(_app(const Scaffold(body: PantallaDashboard(nombreAdmin: 'Marcos'))));
@@ -853,6 +858,33 @@ void main() {
         expect(enElMapa('Juan Pérez'), findsOneWidget, reason: 'mandó su ubicación hace 2 minutos');
         expect(enElMapa('María Claudia'), findsNothing, reason: 'su última ubicación es de hace 9 días');
         expect(find.byKey(const Key('mapa_sin_tecnicos')), findsNothing);
+        await _cerrar(tester);
+      });
+    });
+
+    testWidgets('al terminar la orden el técnico sale del mapa, aunque la app siga mandando su ubicación', (tester) async {
+      _pantallaGrande(tester);
+      final ordenes = [
+        {'id': 10, 'tecnico_id': 2, 'estado': 'En progreso', 'cliente': 'Acerbon SRL'},
+      ];
+      final servidor = _Servidor(
+        tecnicos: [
+          {'id': 2, 'nombre': 'Francina', 'lat': -31.67, 'lng': -64.43, 'ubicacion_en': haceMinutos(0)},
+          {'id': 3, 'nombre': 'Juan Pérez', 'lat': -31.65, 'lng': -64.42, 'ubicacion_en': haceMinutos(1)},
+        ],
+        ordenes: ordenes,
+      );
+      await servidor.correr(() async {
+        await tester.pumpWidget(_app(const Scaffold(body: PantallaDashboard(nombreAdmin: 'Marcos'))));
+        await tester.pumpAndSettle();
+        expect(enElMapa('Francina'), findsOneWidget, reason: 'está haciendo una orden');
+        expect(enElMapa('Juan Pérez'), findsNothing, reason: 'tiene la app abierta pero no está trabajando');
+
+        ordenes[0]['estado'] = 'Completada';
+        await tester.pump(const Duration(seconds: 6)); // el panel se actualiza cada 5 segundos
+        await tester.pumpAndSettle();
+        expect(enElMapa('Francina'), findsNothing, reason: 'ya terminó la orden');
+        expect(find.byKey(const Key('mapa_sin_tecnicos')), findsOneWidget);
         await _cerrar(tester);
       });
     });
