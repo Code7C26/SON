@@ -27,10 +27,13 @@ class PantallaPorPresupuestar extends StatefulWidget {
   /// Se llama cuando el usuario cambia algo, para que el menú actualice el contador de nuevas.
   final VoidCallback? onCambio;
 
+  /// Se llama cuando se armó un presupuesto con las notas, para mostrarlo en el tablero.
+  final VoidCallback? onPresupuestoArmado;
+
   /// Si está adentro de Presupuestos, no muestra el título grande ni el padding de pantalla.
   final bool embebida;
 
-  const PantallaPorPresupuestar({super.key, this.onCambio, this.embebida = false});
+  const PantallaPorPresupuestar({super.key, this.onCambio, this.onPresupuestoArmado, this.embebida = false});
 
   @override
   State<PantallaPorPresupuestar> createState() => _PantallaPorPresupuestarState();
@@ -255,6 +258,7 @@ class _PantallaPorPresupuestarState extends State<PantallaPorPresupuestar> {
                       final armado = await armarPresupuesto(context, notas: abiertas);
                       if (armado) {
                         widget.onCambio?.call();
+                        widget.onPresupuestoArmado?.call();
                         _cargar();
                       }
                     },

@@ -174,6 +174,16 @@ class _Servidor {
       return _ok(cliente);
     }
     if (ruta == '/api/presupuestos' && metodo == 'GET') return _ok(presupuestos);
+    if (ruta == '/api/presupuestos' && metodo == 'POST') {
+      final nuevo = _presupuesto(id: 900 + presupuestos.length, numero: 3700 + presupuestos.length, cliente: '${(cuerpo['cliente'] as Map?)?['razonSocial'] ?? 'Cliente'}', estado: 'Borrador');
+      presupuestos.add(nuevo);
+      // Como el servidor real: las notas usadas pasan a "En presupuesto".
+      for (final id in (cuerpo['solicitudIds'] as List? ?? const [])) {
+        final nota = solicitudes.where((s) => s['id'] == id);
+        if (nota.isNotEmpty && nota.first['estado'] == 'Nueva') nota.first['estado'] = 'En presupuesto';
+      }
+      return _ok(_detalleDe(nuevo));
+    }
     final presupuestoId = RegExp(r'^/api/presupuestos/(\d+)$').firstMatch(ruta);
     if (presupuestoId != null && metodo == 'GET') {
       final p = presupuestos.firstWhere((x) => x['id'] == int.parse(presupuestoId.group(1)!));
@@ -1023,6 +1033,31 @@ void main() {
         await tester.pumpAndSettle();
         expect(servidor.pedidosA('PUT', '/api/presupuestos/1/estado'), hasLength(1));
         expect(servidor.presupuestos.firstWhere((p) => p['id'] == 1)['estado'], 'Negociando');
+        await _cerrar(tester);
+      });
+    });
+
+    testWidgets('al armar un presupuesto con una nota del técnico, aparece en el tablero', (tester) async {
+      _pantallaGrande(tester);
+      final servidor = _Servidor(solicitudes: [_nota(7, 'PRUEBAS APP', 'Extintor ABC 5 kg', 'Nueva')]);
+      await servidor.correr(() async {
+        await tester.pumpWidget(_app(const Scaffold(body: PantallaPresupuestos())));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Todavía no hay presupuestos'), findsWidgets);
+
+        await tester.tap(find.byKey(const Key('tab_notas')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('armar_7')));
+        await tester.pumpAndSettle();
+        expect(find.text('Guardar y enviar'), findsNothing, reason: 'no se manda nada por correo: solo cambia el estado');
+        await tester.tap(find.byKey(const Key('enviar_presupuesto')));
+        await tester.pumpAndSettle();
+
+        expect(servidor.pedidosA('POST', '/api/presupuestos'), hasLength(1));
+        expect(find.textContaining('marcado como enviado'), findsOneWidget);
+        // Vuelve solo al tablero, con el presupuesto nuevo en la columna de Enviado ("Contactar").
+        expect(find.byKey(const Key('tablero_900')), findsOneWidget);
+        expect(find.textContaining('Todavía no hay presupuestos'), findsNothing);
         await _cerrar(tester);
       });
     });

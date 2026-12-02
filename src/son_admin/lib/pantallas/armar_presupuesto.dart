@@ -421,7 +421,7 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
         _estado = 'Enviado';
       }
       setState(() => _guardando = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Tx(enviar ? 'Presupuesto ${_etiqueta ?? ''} enviado' : (_estado == 'Borrador' ? 'Borrador guardado' : 'Cambios guardados'))));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Tx(enviar ? 'Presupuesto ${_etiqueta ?? ''} marcado como enviado' : (_estado == 'Borrador' ? 'Borrador guardado' : 'Cambios guardados'))));
       return true;
     } catch (_) {
       if (mounted) setState(() { _error = mensajeSinConexion; _guardando = false; });
@@ -646,7 +646,7 @@ class _PantallaArmarPresupuestoState extends State<PantallaArmarPresupuesto> {
               child: ElevatedButton(
                 key: const Key('enviar_presupuesto'),
                 onPressed: _guardando ? null : () async { if (await _guardar(enviar: true) && context.mounted) Navigator.pop(context, true); },
-                child: const Tx('Guardar y enviar'),
+                child: const Tx('Marcar como enviado'),
               ),
             ),
         ],
