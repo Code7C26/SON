@@ -883,6 +883,37 @@ void main() {
         await _cerrar(tester);
       });
     });
+
+    testWidgets('el buscador filtra las carpetas sin importar acentos', (tester) async {
+      _pantallaGrande(tester);
+      final servidor = _Servidor(carpetas: [
+        {'empresa': 'ACERBON SRL', 'carpeta': 'ACERBON_SRL', 'cantidad': 3},
+        {'empresa': 'Metalúrgica Sur', 'carpeta': 'METALURGICA_SUR', 'cantidad': 1},
+        {'empresa': 'YPF AGRO', 'carpeta': 'YPF AGRO', 'cantidad': 2},
+      ]);
+      await servidor.correr(() async {
+        await tester.pumpWidget(_app(const Scaffold(body: PantallaInformes())));
+        await tester.pumpAndSettle();
+        final campo = find.descendant(of: find.byKey(const Key('buscar_informe')), matching: find.byType(TextField));
+        expect(campo, findsOneWidget);
+
+        await tester.enterText(campo, 'metalurgica');
+        await tester.pump();
+        expect(find.text('Metalúrgica Sur'), findsOneWidget);
+        expect(find.text('ACERBON SRL'), findsNothing);
+        expect(find.text('YPF AGRO'), findsNothing);
+
+        await tester.enterText(campo, 'zzz');
+        await tester.pump();
+        expect(find.text('Sin resultados para "zzz".'), findsOneWidget);
+
+        await tester.enterText(campo, '');
+        await tester.pump();
+        expect(find.text('ACERBON SRL'), findsOneWidget, reason: 'sin búsqueda vuelven todas');
+        expect(find.text('YPF AGRO'), findsOneWidget);
+        await _cerrar(tester);
+      });
+    });
   });
 
   group('gastos y vencimientos', () {

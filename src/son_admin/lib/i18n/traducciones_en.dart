@@ -112,6 +112,7 @@ const Map<String, String> traduccionesEn = {
   "Parada {} · {}": "Stop {} · {}",
   "Órdenes de": "Orders by",
   "Buscar cliente, dirección, técnico...": "Search client, address, technician...",
+  "Buscar cliente...": "Search client...",
   "Semana": "Week",
   "Tarjetas": "Cards",
   "La firma tiene que ser una imagen PNG o JPG": "The signature must be a PNG or JPG image",
