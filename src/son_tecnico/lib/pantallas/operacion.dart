@@ -63,23 +63,15 @@ class PerfilTecnico {
 // ---------------------------------------------------
 const List<String> tiposDeGasto = ['Combustible', 'Peaje', 'Estacionamiento', 'Comida', 'Hospedaje', 'Materiales', 'Otro'];
 
-/// Abre la ventana para cargar un gasto. Se guarda en el celular y se manda apenas haya señal.
-/// Devuelve true si se cargó algo.
-/// Se pueden cargar varios seguidos ("Guardar y cargar otro"). Los gastos van solo a Administración:
-/// no salen en el informe del cliente. Devuelve un resumen de cada gasto cargado (sin la foto).
+/// Abre la ventana para cargar los gastos de una visita. Se guardan en el celular y se mandan apenas haya señal.
+/// En la misma ventana van el auto y el kilometraje (una sola vez) y todos los gastos que tuvo
+/// (combustible, peaje, comida...), cada uno con su monto y su ticket.
+/// Los gastos van solo a Administración: no salen en el informe del cliente.
+/// Devuelve un resumen de cada gasto cargado (sin la foto); vacía si no cargó nada.
 Future<List<Map<String, dynamic>>> cargarGasto(BuildContext context, {Map? orden}) async {
+  final gastos = await pedirGastos(context, orden: orden);
   final cargados = <Map<String, dynamic>>[];
-  var otro = true;
-  while (otro && context.mounted) {
-    final gasto = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: sonTarjeta,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => _FormularioGasto(orden: orden, cargadosAntes: cargados.length),
-    );
-    if (gasto == null) break;
-    otro = gasto.remove('otro') == true;
+  for (final gasto in gastos) {
     await Sincronizador.encolarGasto(gasto);
     cargados.add({
       'idCliente': gasto['idCliente'],
@@ -101,6 +93,18 @@ Future<List<Map<String, dynamic>>> cargarGasto(BuildContext context, {Map? orden
   return cargados;
 }
 
+/// Solo la ventana: devuelve los gastos tal como se mandan al servidor (con foto), sin guardarlos.
+Future<List<Map<String, dynamic>>> pedirGastos(BuildContext context, {Map? orden}) async {
+  final gastos = await showModalBottomSheet<List<Map<String, dynamic>>>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: sonTarjeta,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    builder: (_) => _FormularioGasto(orden: orden),
+  );
+  return gastos ?? const [];
+}
+
 /// "Combustible · \$ 50.000 · 80 km" para mostrar un gasto en una línea.
 String resumenDeGasto(Map gasto) {
   final partes = <String>['${gasto['tipo'] ?? 'Gasto'}'];
@@ -117,10 +121,25 @@ String resumenDeGasto(Map gasto) {
   return partes.join(' · ');
 }
 
+/// Un gasto dentro del formulario: tipo, monto, detalle y foto del ticket.
+class _LineaDeGasto {
+  String tipo;
+  final monto = TextEditingController();
+  final detalle = TextEditingController();
+  Uint8List? foto;
+  _LineaDeGasto({this.tipo = 'Combustible'});
+
+  bool get vacia => monto.text.trim().isEmpty && detalle.text.trim().isEmpty && foto == null;
+
+  void dispose() {
+    monto.dispose();
+    detalle.dispose();
+  }
+}
+
 class _FormularioGasto extends StatefulWidget {
   final Map? orden;
-  final int cargadosAntes;
-  const _FormularioGasto({this.orden, this.cargadosAntes = 0});
+  const _FormularioGasto({this.orden});
 
   @override
   State<_FormularioGasto> createState() => _FormularioGastoState();
@@ -128,13 +147,10 @@ class _FormularioGasto extends StatefulWidget {
 
 class _FormularioGastoState extends State<_FormularioGasto> {
   final _vehiculo = TextEditingController();
-  final _monto = TextEditingController();
   final _kmInicio = TextEditingController();
   final _kmFin = TextEditingController();
-  final _detalle = TextEditingController();
   final _picker = ImagePicker();
-  String _tipo = 'Combustible';
-  Uint8List? _foto;
+  final List<_LineaDeGasto> _lineas = [_LineaDeGasto()];
   String? _error;
 
   @override
@@ -148,48 +164,156 @@ class _FormularioGastoState extends State<_FormularioGasto> {
 
   @override
   void dispose() {
-    for (final control in [_vehiculo, _monto, _kmInicio, _kmFin, _detalle]) {
+    for (final control in [_vehiculo, _kmInicio, _kmFin]) {
       control.dispose();
+    }
+    for (final linea in _lineas) {
+      linea.dispose();
     }
     super.dispose();
   }
 
-  Future<void> _sacarFoto() async {
+  void _agregarLinea() {
+    // El segundo gasto casi nunca es otra carga de combustible: arranca en "Peaje" o en lo que siga.
+    final usados = _lineas.map((l) => l.tipo).toSet();
+    final siguiente = tiposDeGasto.firstWhere((tipo) => !usados.contains(tipo), orElse: () => 'Otro');
+    setState(() {
+      _lineas.add(_LineaDeGasto(tipo: siguiente));
+      _error = null;
+    });
+  }
+
+  void _quitarLinea(_LineaDeGasto linea) {
+    setState(() => _lineas.remove(linea));
+    linea.dispose();
+  }
+
+  Future<void> _sacarFoto(_LineaDeGasto linea) async {
     try {
       final foto = await _picker.pickImage(source: ImageSource.camera, imageQuality: 60, maxWidth: 1600);
       if (foto == null) return;
       final bytes = await foto.readAsBytes();
-      if (mounted) setState(() => _foto = bytes);
+      if (mounted) setState(() => linea.foto = bytes);
     } catch (_) {
       if (mounted) setState(() => _error = 'No se pudo abrir la cámara');
     }
   }
 
-  void _guardar({bool otro = false}) {
-    final monto = _monto.text.trim().replaceAll('.', '').replaceAll(',', '.');
+  static String _montoLimpio(_LineaDeGasto linea) => linea.monto.text.trim().replaceAll('.', '').replaceAll(',', '.');
+
+  void _guardar() {
     final kmInicio = int.tryParse(_kmInicio.text.trim());
     final kmFin = int.tryParse(_kmFin.text.trim());
-    if (monto.isNotEmpty && double.tryParse(monto) == null) return setState(() => _error = 'El monto tiene que ser un número');
     if (_kmInicio.text.trim().isNotEmpty && kmInicio == null) return setState(() => _error = 'El kilometraje tiene que ser un número entero');
     if (_kmFin.text.trim().isNotEmpty && kmFin == null) return setState(() => _error = 'El kilometraje tiene que ser un número entero');
     if (kmInicio != null && kmFin != null && kmFin < kmInicio) return setState(() => _error = 'El kilometraje final es menor que el inicial');
-    if (monto.isEmpty && kmInicio == null && kmFin == null && _foto == null) return setState(() => _error = 'Cargá el monto, el kilometraje o una foto');
+    for (final linea in _lineas) {
+      final monto = _montoLimpio(linea);
+      if (monto.isNotEmpty && double.tryParse(monto) == null) return setState(() => _error = 'El monto tiene que ser un número');
+    }
+    final conDatos = _lineas.where((linea) => !linea.vacia).toList();
+    final hayKm = kmInicio != null || kmFin != null;
+    if (conDatos.isEmpty && !hayKm) return setState(() => _error = 'Cargá el monto, el kilometraje o una foto');
+    // Solo kilometraje: se guarda como un registro sin monto, con el tipo elegido en el primer gasto.
+    final aGuardar = conDatos.isEmpty ? [_lineas.first] : conDatos;
     final vehiculo = _vehiculo.text.trim();
     if (vehiculo.isNotEmpty) unawaited(Almacen.escribir('vehiculo.json', vehiculo));
-    Navigator.pop(context, {
-      'idCliente': nuevoIdDeNota(),
-      'ordenId': widget.orden?['id'],
-      'cliente': widget.orden?['cliente'],
-      'vehiculo': vehiculo,
-      'tipo': _tipo,
-      'monto': monto.isEmpty ? null : monto,
-      'kmInicio': kmInicio,
-      'kmFin': kmFin,
-      'descripcion': _detalle.text.trim(),
-      'foto': _foto == null ? null : 'data:image/jpeg;base64,${base64Encode(_foto!)}',
-      'creadoEn': DateTime.now().toUtc().toIso8601String(),
-      'otro': otro,
-    });
+    final ahora = DateTime.now().toUtc().toIso8601String();
+    Navigator.pop(context, [
+      for (var i = 0; i < aGuardar.length; i++)
+        {
+          'idCliente': nuevoIdDeNota(),
+          'ordenId': widget.orden?['id'],
+          'cliente': widget.orden?['cliente'],
+          'vehiculo': vehiculo,
+          'tipo': aGuardar[i].tipo,
+          'monto': _montoLimpio(aGuardar[i]).isEmpty ? null : _montoLimpio(aGuardar[i]),
+          // El kilometraje va una sola vez (en el primer gasto) para que Administración no lo sume repetido.
+          'kmInicio': i == 0 ? kmInicio : null,
+          'kmFin': i == 0 ? kmFin : null,
+          'descripcion': aGuardar[i].detalle.text.trim(),
+          'foto': aGuardar[i].foto == null ? null : 'data:image/jpeg;base64,${base64Encode(aGuardar[i].foto!)}',
+          'creadoEn': ahora,
+        },
+    ]);
+  }
+
+  Widget _tarjetaDeLinea(int indice) {
+    final linea = _lineas[indice];
+    return Container(
+      key: ObjectKey(linea),
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 14),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: sonBorde)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Tx('Gasto ${indice + 1}', style: TextStyle(color: sonTexto, fontWeight: FontWeight.w700))),
+              if (_lineas.length > 1)
+                IconButton(
+                  tooltip: tr('Quitar'),
+                  onPressed: () => _quitarLinea(linea),
+                  icon: Icon(Icons.close_rounded, color: sonTextoSuave),
+                ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: linea.tipo,
+                        isExpanded: true,
+                        decoration: InputDecoration(labelText: tr('Gasto')),
+                        items: tiposDeGasto.map((tipo) => DropdownMenuItem(value: tipo, child: Tx(tipo, overflow: TextOverflow.ellipsis))).toList(),
+                        onChanged: (valor) => setState(() => linea.tipo = valor ?? 'Otro'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        key: Key('gasto_monto_$indice'),
+                        controller: linea.monto,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: InputDecoration(labelText: tr('Monto \$')),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(controller: linea.detalle, maxLength: 500, decoration: InputDecoration(labelText: tr('Detalle (opcional)'), hintText: tr('Ej: YPF ruta 5'))),
+                if (linea.foto == null)
+                  OutlinedButton.icon(onPressed: () => _sacarFoto(linea), icon: const Icon(Icons.receipt_long_outlined), label: const Tx('Foto del ticket'))
+                else
+                  Row(
+                    children: [
+                      Container(
+                        width: 64,
+                        height: 64,
+                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: sonBorde)),
+                        clipBehavior: Clip.hardEdge,
+                        child: Image.memory(linea.foto!, fit: BoxFit.cover),
+                      ),
+                      const SizedBox(width: 12),
+                      TextButton.icon(
+                        onPressed: () => setState(() => linea.foto = null),
+                        icon: Icon(Icons.delete_outline, color: sonRojo),
+                        label: Tx('Quitar foto', style: TextStyle(color: sonRojo)),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -201,73 +325,34 @@ class _FormularioGastoState extends State<_FormularioGasto> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Tx(
-              widget.cargadosAntes == 0 ? 'Vehículo y gastos' : 'Otro gasto (${widget.cargadosAntes} ya cargado${widget.cargadosAntes == 1 ? '' : 's'})',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: sonTexto),
-            ),
+            Tx('Vehículo y gastos', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: sonTexto)),
             if (widget.orden != null) Tx('${widget.orden!['cliente'] ?? ''}', style: TextStyle(color: sonTextoSuave)),
             const SizedBox(height: 16),
             TextField(controller: _vehiculo, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: tr('Auto que usaste hoy'), hintText: tr('Ej: Clio'))),
             const SizedBox(height: 10),
             Row(
               children: [
-                Expanded(child: TextField(controller: _kmInicio, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Km al salir')))),
+                Expanded(child: TextField(key: const Key('gasto_km_inicio'), controller: _kmInicio, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Km al salir')))),
                 const SizedBox(width: 12),
-                Expanded(child: TextField(controller: _kmFin, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Km al volver')))),
+                Expanded(child: TextField(key: const Key('gasto_km_fin'), controller: _kmFin, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Km al volver')))),
               ],
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _tipo,
-                    decoration: InputDecoration(labelText: tr('Gasto')),
-                    items: tiposDeGasto.map((tipo) => DropdownMenuItem(value: tipo, child: Tx(tipo))).toList(),
-                    onChanged: (valor) => setState(() => _tipo = valor ?? 'Otro'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(child: TextField(controller: _monto, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('Monto \$')))),
-              ],
+            for (var i = 0; i < _lineas.length; i++) _tarjetaDeLinea(i),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 48,
+              child: TextButton.icon(key: const Key('gasto_agregar'), onPressed: _agregarLinea, icon: const Icon(Icons.add_rounded), label: const Tx('Agregar gasto')),
             ),
-            const SizedBox(height: 10),
-            TextField(controller: _detalle, maxLength: 500, decoration: InputDecoration(labelText: tr('Detalle (opcional)'), hintText: tr('Ej: YPF ruta 5'))),
-            if (_foto == null)
-              OutlinedButton.icon(onPressed: _sacarFoto, icon: const Icon(Icons.receipt_long_outlined), label: const Tx('Foto del ticket'))
-            else
-              Row(
-                children: [
-                  Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: sonBorde)),
-                    clipBehavior: Clip.hardEdge,
-                    child: Image.memory(_foto!, fit: BoxFit.cover),
-                  ),
-                  const SizedBox(width: 12),
-                  TextButton.icon(
-                    onPressed: () => setState(() => _foto = null),
-                    icon: Icon(Icons.delete_outline, color: sonRojo),
-                    label: Tx('Quitar foto', style: TextStyle(color: sonRojo)),
-                  ),
-                ],
-              ),
             if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Tx(_error!, style: TextStyle(color: sonRojo, fontWeight: FontWeight.w600))),
             const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 50,
-                    child: OutlinedButton(onPressed: () => _guardar(otro: true), child: const Tx('Guardar y cargar otro', textAlign: TextAlign.center)),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: SizedBox(height: 50, child: ElevatedButton(onPressed: _guardar, child: const Tx('Guardar', style: TextStyle(fontSize: 16)))),
-                ),
-              ],
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: ElevatedButton(
+                key: const Key('gasto_guardar'),
+                onPressed: _guardar,
+                child: Tx(_lineas.length > 1 ? 'Guardar ${_lineas.length} gastos' : 'Guardar', style: const TextStyle(fontSize: 16)),
+              ),
             ),
             const SizedBox(height: 8),
             Tx('Va solo a Administración: no sale en el informe del cliente.', style: TextStyle(color: sonTextoSuave, fontSize: 12.5)),
