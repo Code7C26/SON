@@ -33,12 +33,9 @@ if (-not $SinPanel -or -not $panelListo) {
 }
 
 # 1b) App del técnico, para abrirla en el celular en https://el-dominio/tecnico/
+# Se compila siempre: si se reusara una compilación vieja, los cambios de la app no llegarían a la web.
 $tecnico = Join-Path $raiz 'son_tecnico\build\web'
-$baseTecnico = Join-Path $tecnico 'index.html'
-$baseLista = (Test-Path $baseTecnico) -and ((Get-Content $baseTecnico -Raw) -match 'base href="/tecnico/"')
-if (-not $baseLista) {
-    Ejecutar 'Compilando la app del técnico' { Push-Location (Join-Path $raiz 'son_tecnico'); try { flutter build web --release --base-href /tecnico/ --no-wasm-dry-run } finally { Pop-Location } }
-}
+Ejecutar 'Compilando la app del técnico' { Push-Location (Join-Path $raiz 'son_tecnico'); try { flutter build web --release --base-href /tecnico/ --no-wasm-dry-run } finally { Pop-Location } }
 
 # 2) Programa del agente (SON-Agente.exe)
 $exe = Join-Path $raiz 'backend\descargas\SON-Agente.exe'
@@ -82,7 +79,9 @@ Ejecutar 'Descomprimiendo en el servidor' {
 if ($ConBase) {
     Ejecutar 'Importando la base de datos' { ssh @ssh $Servidor 'bash /opt/son/importar-base.sh && rm -f /opt/son/datos-base.sql' }
 }
-Ejecutar 'Arrancando SON' { ssh @ssh $Servidor 'cd /opt/son && docker compose up -d --build && docker compose ps' }
+# Docker escribe avisos por stderr; en PowerShell 5.1 eso cortaría el script aunque todo ande bien.
+# Por eso se pasan a la salida normal en el servidor; si algo falla, el código de salida lo dice igual.
+Ejecutar 'Arrancando SON' { ssh @ssh $Servidor 'cd /opt/son && docker compose up -d --build 2>&1 && docker compose ps 2>&1' }
 
 Remove-Item $tgz -Force
 Remove-Item $paquete -Recurse -Force
